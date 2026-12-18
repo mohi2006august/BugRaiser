@@ -375,6 +375,32 @@ fn website_scans_need_init_and_an_authorization_covering_the_target() {
 }
 
 #[test]
+fn bounty_platform_drafts_are_written_locally() {
+    let sandbox = Sandbox::new();
+    let id = sandbox.add("Stored XSS in comments", "vulnerability");
+    for (template, field) in [
+        ("hackerone", "**Asset:**"),
+        ("bugcrowd", "**Technical severity:**"),
+    ] {
+        let draft = sandbox.path(&format!("{template}.md"));
+        let args = [
+            "findings",
+            "report",
+            &id[..8],
+            template,
+            "--output",
+            path_arg(&draft),
+        ];
+        assert!(sandbox.ok(&args).contains("unsent report draft"));
+        let text = std::fs::read_to_string(&draft).unwrap();
+        assert!(
+            text.contains(field) && text.contains("Stored XSS in comments"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn reports_are_sent_only_for_approved_findings_from_completed_drafts() {
     let sandbox = Sandbox::new();
     let id = sandbox.add("Login crash", "vulnerability");

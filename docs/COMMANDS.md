@@ -57,7 +57,7 @@ Results enter the review queue as `needs-review`.
 |---|---|
 | `disclosure route <ID>` | Reporting channels in disclosure-policy order, from `--repository OWNER/REPO`, `--gitlab-project GROUP/PROJECT`, `--package ECOSYSTEM:NAME` (crates.io, npm, PyPI, RubyGems, Packagist, or Go), and `--site <URL>` |
 | `disclosure duplicates <ID> --repository OWNER/REPO` | Existing advisories and issues that may already cover a finding |
-| `findings report <ID> security\|bug\|website --output <FILE>` | A local report draft to complete |
+| `findings report <ID> security\|bug\|website\|hackerone\|bugcrowd --output <FILE>` | A local report draft to complete; `hackerone` and `bugcrowd` follow those platforms' report forms, for programs that `disclosure route` finds |
 | `findings github-private-handoff <ID> --repository OWNER/REPO` | Prints the link to GitHub's private vulnerability reporting form, for you to fill in with your reviewed draft; nothing is sent |
 | `disclosure raise <ID> --channel <CHANNEL> --report <FILE>` | Sends a completed report for an approved finding. **A dry run unless `--confirm` is given.** Also takes `--repository`, `--to <EMAIL>`, and `--output <FILE.eml>` |
 | `findings mark <ID> submitted\|acknowledged\|fixed\|disclosed` | Records disclosure progress after approval |

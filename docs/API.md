@@ -14,7 +14,7 @@ All routes are under `/api/v1` and require `Authorization: Bearer <token>`:
 | `GET` | `/findings/{id}` | One finding with its audit trail (full ID; the short IDs the CLI accepts are not resolved here) |
 | `POST` | `/findings/{id}/decision` | Review once: `approved`, `rejected`, `duplicate`, or `false-positive` |
 | `POST` | `/findings/{id}/progress` | Record disclosure progress: `{"status": "submitted"}`, then `acknowledged`, `fixed`, `disclosed` |
-| `GET` | `/findings/{id}/report?template=security` | Markdown report draft (`security`, `bug`, or `website`); nothing is sent |
+| `GET` | `/findings/{id}/report?template=security` | Markdown report draft (`security`, `bug`, `website`, `hackerone`, or `bugcrowd`); nothing is sent |
 | `GET` | `/findings/{id}/evidence` | Evidence IDs, sizes, and times (reviewers only) |
 | `POST` | `/findings/{id}/evidence` | Store redacted text evidence: `{"contents": "..."}` (reviewers only; 64 KiB request limit) |
 | `GET` | `/evidence/{id}` | One evidence record as text, decrypted if sealed (reviewers only) |

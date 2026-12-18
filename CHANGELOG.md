@@ -14,6 +14,7 @@ All notable changes are documented here. The format follows
 - `findings list` in a terminal shows a bordered table: 8-character IDs, aligned columns, coloured status and severity, and titles and targets sized to the terminal's width (shortened with … when needed, so rows fit 80 columns). Piped or redirected output keeps full IDs and the `|`-separated lines.
 - `bugraiser backup PATH` writes a consistent copy of the whole database with SQLite's `VACUUM INTO`, safe while scans or the API are writing. The copy is owner-only on Linux and macOS and never replaces an existing file.
 - A warning when the database is inside a git repository, where it could be committed, or in a folder that OneDrive, Dropbox, Google Drive, or iCloud Drive uploads; `backup` warns the same way about its destination.
+- `findings report ID hackerone` and `findings report ID bugcrowd` write drafts laid out like those platforms' report forms (Bugcrowd's Overview, Walkthrough and POC, Vulnerability evidence, and Demonstrated impact sections, with a prompt to pick the VRT category), for pasting in by hand. The local API accepts the same template names. Nothing is submitted.
 
 ### Changed
 - Database schema version 3: `CHECK` constraints reject an unknown finding status or kind, even from a hand-written query. The upgrade rebuilds the `findings` table in one transaction when a database is first opened, keeping every row and ID; if a hand-edited row holds an unknown value, the upgrade stops and the file stays at version 2. `bugraiser backup` before upgrading keeps a copy.

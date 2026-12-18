@@ -40,7 +40,7 @@ Dates are targets, not promises. Start from the safest, highest-value pieces.
 ## Milestone 4: Ecosystem (weeks 19–26)
 - [ ] Plugin SDK and registry (external plugin protocol and runner done; Rust SDK crate, OS sandboxing, network proxy, and registry pending)
 - [x] GitLab, Codeberg, Bugzilla, Jira adapters
-- [ ] HackerOne / Bugcrowd integration (draft only)
+- [x] HackerOne / Bugcrowd integration (draft only): `findings report ID hackerone|bugcrowd`
 - [ ] Release automation: binaries with checksums and signed provenance done; crates.io publish is still manual
 - [x] GitHub Action and Docker image
 - [x] Fuzz targets (cargo-fuzz) for every parser of untrusted input, a stable-Rust smoke test, and a CI fuzz job

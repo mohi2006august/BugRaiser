@@ -15,7 +15,7 @@ use crate::error::Error;
 pub(crate) const USER_AGENT: &str = concat!(
     "BugRaiser/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/mohi2006august/Vulnerabilities-issuer)"
+    " (+https://github.com/mohi2006august/BugRaiser)"
 );
 
 /// Refuses requests once `bugraiser stop` has been run and logs each request at

@@ -10,8 +10,8 @@ BugRaiser is pre-alpha. The Rust program scans repositories, authorized websites
 ## Run from source
 
 ```powershell
-git clone https://github.com/mohi2006august/Vulnerabilities-issuer.git
-cd Vulnerabilities-issuer
+git clone https://github.com/mohi2006august/BugRaiser.git
+cd BugRaiser
 cargo run -- --help
 ```
 

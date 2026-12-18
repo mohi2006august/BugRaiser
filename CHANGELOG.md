@@ -95,7 +95,7 @@ All notable changes are documented here. The format follows
 5. Publish to crates.io from a clean checkout of the tag: `cargo publish --dry-run`, then `cargo publish` (needs `cargo login` with a crates.io token; not automated yet). Only the paths under `include` in `Cargo.toml` are uploaded.
 6. Security fixes: release the fix first, then publish the advisory (see `docs/DISCLOSURE_POLICY.md`).
 
-[Unreleased]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/mohi2006august/Vulnerabilities-issuer/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mohi2006august/BugRaiser/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mohi2006august/BugRaiser/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/mohi2006august/BugRaiser/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/mohi2006august/BugRaiser/releases/tag/v0.1.0

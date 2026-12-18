@@ -15,7 +15,7 @@ BugRaiser handles vulnerability data and credentials, so we take its own securit
 **Please do not open a public issue.**
 
 Use GitHub's private vulnerability reporting feature at
-<https://github.com/mohi2006august/Vulnerabilities-issuer/security/advisories/new>.
+<https://github.com/mohi2006august/BugRaiser/security/advisories/new>.
 If GitHub reports that private reporting is unavailable, contact the project maintainer
 through <https://github.com/mohi2006august> and request a private channel. Do not disclose
 the issue in a public issue or discussion.

@@ -15,8 +15,8 @@ include = [
     "/LICENSE-APACHE",
 ]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/mohi2006august/Vulnerabilities-issuer"
-homepage = "https://github.com/mohi2006august/Vulnerabilities-issuer"
+repository = "https://github.com/mohi2006august/BugRaiser"
+homepage = "https://github.com/mohi2006august/BugRaiser"
 keywords = ["security", "vulnerability", "reporting", "cli"]
 categories = ["command-line-utilities", "development-tools"]
 

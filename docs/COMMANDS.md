@@ -55,7 +55,7 @@ Results enter the review queue as `needs-review`.
 
 | Command | What it does |
 |---|---|
-| `disclosure route <ID>` | Reporting channels in disclosure-policy order, from `--repository OWNER/REPO`, `--gitlab-project GROUP/PROJECT`, `--package ECOSYSTEM:NAME` (crates.io, npm, PyPI, RubyGems, Packagist, or Go), and `--site <URL>` |
+| `disclosure route <ID>` | Reporting channels in disclosure-policy order, from `--repository OWNER/REPO`, `--gitlab-project GROUP/PROJECT`, `--package ECOSYSTEM:NAME` (crates.io, npm, PyPI, RubyGems, Packagist, or Go), `--site <URL>`, and `--vendor <NAME>` (the vendor's CVE Numbering Authority contacts, scope, and policy from the CVE Program's list) |
 | `disclosure duplicates <ID> --repository OWNER/REPO` | Existing advisories and issues that may already cover a finding |
 | `findings report <ID> security\|bug\|website\|hackerone\|bugcrowd --output <FILE>` | A local report draft to complete; `hackerone` and `bugcrowd` follow those platforms' report forms, for programs that `disclosure route` finds |
 | `findings github-private-handoff <ID> --repository OWNER/REPO` | Prints the link to GitHub's private vulnerability reporting form, for you to fill in with your reviewed draft; nothing is sent |

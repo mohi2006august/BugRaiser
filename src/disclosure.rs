@@ -32,6 +32,14 @@ const MAX_SECURITY_TXT_LINES: usize = 1_000;
 const MAX_SUMMARY_CHARS: usize = 1_024;
 const FOLLOW_UP_DAYS: i64 = 7;
 const DISCLOSURE_DEADLINE_DAYS: i64 = 90;
+/// The CVE Program's list of CVE Numbering Authorities (CNAs), the data behind
+/// the partner list on cve.org.
+const CNA_LIST_URL: &str =
+    "https://raw.githubusercontent.com/CVEProject/cve-website/dev/src/assets/data/CNAsList.json";
+const MAX_CNA_LIST_BYTES: u64 = 8 * 1024 * 1024;
+/// More matches than this means the vendor name is too vague to route on.
+const MAX_CNA_MATCHES: usize = 3;
+const MAX_CNA_TEXT_CHARS: usize = 300;
 const BOUNTY_PLATFORMS: [&str; 4] = [
     "hackerone.com/",
     "bugcrowd.com/",
@@ -268,6 +276,116 @@ fn contacts_in(text: &str) -> (BTreeSet<String>, BTreeSet<String>) {
     (emails, platforms)
 }
 
+/// Routes to the CNAs named like `vendor`: an exact name match if there is one,
+/// otherwise names containing it. Each CNA's scope and policy become notes so the
+/// reviewer can check the finding is in scope. List entries are untrusted: only
+/// well-formed addresses and https links are kept, and text is shortened.
+fn cna_routes(list: &[Value], vendor: &str) -> (Vec<Route>, Vec<String>) {
+    let wanted = vendor.trim().to_lowercase();
+    let names = |cna: &Value| {
+        ["organizationName", "shortName"].map(|key| cna[key].as_str().unwrap_or("").to_lowercase())
+    };
+    let exact = list
+        .iter()
+        .filter(|cna| names(cna).contains(&wanted))
+        .collect::<Vec<_>>();
+    let matches = if exact.is_empty() {
+        list.iter()
+            .filter(|cna| names(cna).iter().any(|name| name.contains(&wanted)))
+            .collect()
+    } else {
+        exact
+    };
+    let (mut routes, mut notes) = (Vec::new(), Vec::new());
+    if matches.is_empty() {
+        let last_resort = list
+            .iter()
+            .filter(|cna| {
+                cna["CNA"]["roles"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|role| role["role"] == "CNA-LR")
+            })
+            .map(|cna| cna_text(&cna["organizationName"]))
+            .collect::<Vec<_>>();
+        notes.push(format!(
+            "No CNA in the CVE Program's list matches \"{vendor}\". If the vendor cannot be reached, a CNA of last resort can assign a CVE ID: {}.",
+            last_resort.join("; ")
+        ));
+    } else if matches.len() > MAX_CNA_MATCHES {
+        let some = matches
+            .iter()
+            .take(5)
+            .map(|cna| cna_text(&cna["organizationName"]));
+        notes.push(format!(
+            "{} CNAs match \"{vendor}\"; give a more specific --vendor, such as: {}.",
+            matches.len(),
+            some.collect::<Vec<_>>().join("; ")
+        ));
+    } else {
+        for cna in matches {
+            let name = cna_text(&cna["organizationName"]);
+            let source = format!("CVE Program CNA list: {name}");
+            for contact in cna["contact"].as_array().into_iter().flatten() {
+                let field = |key: &str, inner: &'static str| {
+                    contact[key]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(move |entry| entry[inner].as_str())
+                };
+                for text in field("email", "emailAddr") {
+                    // Picks the address out of stray spaces and drops malformed ones.
+                    routes.extend(contacts_in(text).0.into_iter().map(|email| Route {
+                        channel: "email",
+                        destination: email,
+                        source: source.clone(),
+                    }));
+                }
+                for url in field("contact", "url").chain(field("form", "url")) {
+                    if url.starts_with("https://")
+                        && url.len() <= 2_048
+                        && !url.contains(char::is_whitespace)
+                    {
+                        routes.push(Route {
+                            channel: "web form (submit manually)",
+                            destination: url.to_owned(),
+                            source: source.clone(),
+                        });
+                    }
+                }
+            }
+            notes.push(format!(
+                "{name} assigns CVE IDs for: {}",
+                cna_text(&cna["scope"])
+            ));
+            notes.extend(
+                cna["disclosurePolicy"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|policy| policy["url"].as_str())
+                    .filter(|url| url.starts_with("https://"))
+                    .map(|url| format!("Policy: {}", cna_text(&Value::from(url)))),
+            );
+        }
+    }
+    (routes, notes)
+}
+
+/// A CNA list field as plain text: HTML tags removed, whitespace collapsed, and
+/// shortened to `MAX_CNA_TEXT_CHARS`.
+fn cna_text(value: &Value) -> String {
+    let tags = Regex::new(r"<[^>]*>").expect("tag pattern is valid");
+    let plain = tags.replace_all(value.as_str().unwrap_or(""), "");
+    let words = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    match words.char_indices().nth(MAX_CNA_TEXT_CHARS) {
+        Some((end, _)) => format!("{}…", &words[..end]),
+        None => words,
+    }
+}
+
 /// Discovers reporting channels in the order of the disclosure policy. Returns the
 /// channels and notes about anything that should make the reviewer cautious.
 pub(crate) fn discover(
@@ -275,7 +393,11 @@ pub(crate) fn discover(
     repository: Option<(&str, &str)>,
     gitlab_project: Option<&str>,
     site: Option<&str>,
+    vendor: Option<&str>,
 ) -> Result<(Vec<Route>, Vec<String>), Error> {
+    if vendor.is_some_and(|vendor| vendor.trim().chars().count() < 3) {
+        return Err(invalid("--vendor needs at least 3 characters"));
+    }
     let agent = http::agent();
     let mut routes = Vec::new();
     let mut notes = Vec::new();
@@ -397,6 +519,23 @@ pub(crate) fn discover(
                 );
             }
             None => notes.push(format!("No security.txt found for {host}.")),
+        }
+    }
+    if let Some(vendor) = vendor {
+        // The whole public list is downloaded and matched here, so the vendor name
+        // is never sent anywhere.
+        let mut response = agent.get(CNA_LIST_URL).call()?;
+        if response.status() == 200 {
+            let list: Vec<Value> =
+                serde_json::from_str(&http::read_body(&mut response, MAX_CNA_LIST_BYTES)?)?;
+            let (found, cna_notes) = cna_routes(&list, vendor);
+            routes.extend(found);
+            notes.extend(cna_notes);
+        } else {
+            notes.push(format!(
+                "Could not read the CVE Program's CNA list (HTTP {}).",
+                response.status()
+            ));
         }
     }
     if routes.is_empty() {
@@ -949,6 +1088,108 @@ mod tests {
         assert!(!precise("2030-01-01T00:00:00.1234567890Z"));
         assert!(precise("2020-01-01T00:00:00.1234567890123+05:00"));
         assert!(precise("2030-01-01T00:00:00.Z"));
+    }
+
+    #[test]
+    fn cna_routes_use_well_formed_contacts_of_the_named_vendor() {
+        let cna = |short: &str, name: &str, email: &str, url: &str, role: &str| {
+            json!({
+                "shortName": short,
+                "organizationName": name,
+                "scope": "Products listed <a href='https://example.com'>here</a>,\n  only.",
+                "contact": [{"email": [{"emailAddr": email}], "contact": [{"url": url}], "form": []}],
+                "disclosurePolicy": [{"url": "https://example.com/policy"}],
+                "CNA": {"roles": [{"role": role}]}
+            })
+        };
+        let list = [
+            cna(
+                "GitHub_M",
+                "GitHub, Inc.",
+                " security@github.example ",
+                "https://github.example/security",
+                "CNA",
+            ),
+            cna(
+                "GitHub_P",
+                "GitHub, Inc. (Products Only)",
+                "products@github.example",
+                "http://insecure.example",
+                "CNA",
+            ),
+            cna(
+                "acme",
+                "Acme Corp",
+                "security-info.acme.example",
+                "https://acme.example/report",
+                "CNA",
+            ),
+            cna(
+                "mitre",
+                "MITRE Corporation",
+                "cve@mitre.example",
+                "https://mitre.example/form",
+                "CNA-LR",
+            ),
+        ];
+        // An exact name wins over longer names that contain it.
+        let (routes, notes) = cna_routes(&list, "github, inc.");
+        let destinations = routes
+            .iter()
+            .map(|route| route.destination.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            destinations,
+            ["security@github.example", "https://github.example/security"]
+        );
+        assert!(
+            routes
+                .iter()
+                .all(|route| route.source == "CVE Program CNA list: GitHub, Inc.")
+        );
+        assert!(
+            notes.contains(
+                &"GitHub, Inc. assigns CVE IDs for: Products listed here, only.".to_owned()
+            )
+        );
+        assert!(notes.contains(&"Policy: https://example.com/policy".to_owned()));
+        // A partial name finds both; the http link is dropped.
+        let (routes, _) = cna_routes(&list, "GitHub");
+        assert_eq!(routes.len(), 3);
+        assert!(
+            !routes
+                .iter()
+                .any(|route| route.destination.starts_with("http://"))
+        );
+        // A malformed address is skipped, not routed to.
+        let (routes, _) = cna_routes(&list, "acme corp");
+        assert_eq!(
+            routes
+                .iter()
+                .map(|route| route.destination.as_str())
+                .collect::<Vec<_>>(),
+            ["https://acme.example/report"]
+        );
+        // Too vague, and no match at all.
+        let many = (0..4)
+            .map(|n| {
+                cna(
+                    "x",
+                    &format!("Widget {n}"),
+                    "a@b.example",
+                    "https://b.example",
+                    "CNA",
+                )
+            })
+            .collect::<Vec<_>>();
+        let (routes, notes) = cna_routes(&many, "widget");
+        assert!(routes.is_empty() && notes[0].starts_with("4 CNAs match"));
+        let (routes, notes) = cna_routes(&list, "Nonexistent Vendor");
+        assert!(routes.is_empty());
+        assert!(
+            notes[0].contains("CNA of last resort") && notes[0].ends_with("MITRE Corporation."),
+            "{notes:?}"
+        );
     }
 
     #[test]

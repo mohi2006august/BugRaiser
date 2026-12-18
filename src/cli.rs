@@ -214,6 +214,10 @@ pub(crate) enum DisclosureCommand {
         /// RubyGems, Packagist, or Go, written as ECOSYSTEM:NAME.
         #[arg(long, value_name = "ECOSYSTEM:NAME", conflicts_with_all = ["repository", "gitlab_project"])]
         package: Option<String>,
+        /// The vendor's name, to find its CVE Numbering Authority (CNA) contacts in
+        /// the CVE Program's list. The list is downloaded and matched locally.
+        #[arg(long, value_name = "NAME")]
+        vendor: Option<String>,
     },
     /// Draft a public advisory once the finding is fixed, disclosed, or past its deadline.
     Advisory {
@@ -1169,6 +1173,7 @@ pub(crate) fn run_disclosure(
             mut gitlab_project,
             site,
             package,
+            vendor,
         } => {
             let finding = state.get_finding(&id)?;
             let package_note = match package {
@@ -1205,14 +1210,23 @@ pub(crate) fn run_disclosure(
                 .as_deref()
                 .map(disclosure::gitlab_project)
                 .transpose()?;
-            if repository.is_none() && gitlab_project.is_none() && site.is_none() {
+            if repository.is_none()
+                && gitlab_project.is_none()
+                && site.is_none()
+                && vendor.is_none()
+            {
                 return Err(std::io::Error::other(
-                    "give --repository, --gitlab-project, --site, --package, or a combination",
+                    "give --repository, --gitlab-project, --site, --package, --vendor, or a combination",
                 )
                 .into());
             }
-            let (routes, notes) =
-                disclosure::discover(&finding, repository, gitlab_project, site.as_deref())?;
+            let (routes, notes) = disclosure::discover(
+                &finding,
+                repository,
+                gitlab_project,
+                site.as_deref(),
+                vendor.as_deref(),
+            )?;
             println!("Reporting channels, in disclosure-policy order:");
             for (index, route) in routes.iter().enumerate() {
                 println!(

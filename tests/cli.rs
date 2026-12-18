@@ -375,6 +375,14 @@ fn website_scans_need_init_and_an_authorization_covering_the_target() {
 }
 
 #[test]
+fn vendor_routing_refuses_vague_names_before_any_request() {
+    let sandbox = Sandbox::new();
+    let id = sandbox.add("Vendor issue", "vulnerability");
+    let error = sandbox.fails(&["disclosure", "route", &id, "--vendor", "ab"]);
+    assert!(error.contains("at least 3 characters"), "{error}");
+}
+
+#[test]
 fn bounty_platform_drafts_are_written_locally() {
     let sandbox = Sandbox::new();
     let id = sandbox.add("Stored XSS in comments", "vulnerability");

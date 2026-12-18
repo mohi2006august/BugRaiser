@@ -88,7 +88,7 @@ All notable changes are documented here. The format follows
 2. Bump the version in `Cargo.toml` and run `cargo update -w`.
 3. Tag `vX.Y.Z` (signed) and push. The Release workflow checks that the tag matches `Cargo.toml`, builds archives for Linux, macOS, and Windows, publishes them to a GitHub release with `SHA256SUMS` and build-provenance attestations, and pushes `ghcr.io/<owner>/bugraiser:X.Y.Z`.
 4. Replace the generated release notes with this file's section for the version.
-5. Publish to crates.io manually with `cargo publish` (not automated yet).
+5. Publish to crates.io from a clean checkout of the tag: `cargo publish --dry-run`, then `cargo publish` (needs `cargo login` with a crates.io token; not automated yet). Only the paths under `include` in `Cargo.toml` are uploaded.
 6. Security fixes: release the fix first, then publish the advisory (see `docs/DISCLOSURE_POLICY.md`).
 
 [Unreleased]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.2.0...HEAD

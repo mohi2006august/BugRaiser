@@ -53,22 +53,11 @@
 | `web-active` *(opt-in, authorized only)* | Websites | ZAP baseline, Nuclei with non-intrusive templates |
 | `bugs` | Repos and software | Linters, test failures, crash reproducers, fuzzing results |
 
-## 5. Plugin API (draft)
+## 5. Plugin API
 
-Scanners are either **Rust crates** implementing a trait from `bugraiser-sdk`, or **external executables** that speak a JSON protocol over stdin/stdout. Full details and a worked example are in `PLUGIN_GUIDE.md`.
+Plugins are **external executables** that speak a JSON protocol over stdin/stdout, in any language; the `bugraiser-plugin` crate (`crates/bugraiser-plugin`) implements the protocol for Rust plugins. Full details and a worked example are in `PLUGIN_GUIDE.md`.
 
-```rust
-#[async_trait]
-pub trait Scanner: Send + Sync {
-    fn name(&self) -> &'static str;
-    fn category(&self) -> Category;          // Deps | Sast | Secrets | WebPassive | WebActive | Bugs
-    fn requires_authorization(&self) -> bool;
-
-    async fn scan(&self, target: &Target, ctx: &ScanContext) -> Result<Vec<Finding>, ScanError>;
-}
-```
-
-Plugins never open their own network connections. `ScanContext::http()` returns a client that enforces scope, rate limits, size limits, and audit logging.
+Plugins never open their own network connections: plugins that declare network access are refused until BugRaiser provides a scoped proxy that enforces scope, rate limits, size limits, and audit logging.
 
 Finding schema:
 
@@ -109,7 +98,7 @@ Statuses: `new → verified → needs-review → approved → submitted → ackn
 - **Storage**: SQLite via `rusqlite` or `sqlx`, Postgres optional later
 - **Templates**: `minijinja` or `tera`
 - **Errors and logging**: `thiserror`, `anyhow`, `tracing`
-- **Plugins**: Rust crates via `bugraiser-sdk`, or subprocess + JSON so any language works
+- **Plugins**: subprocess + JSON so any language works, with the `bugraiser-plugin` crate for Rust
 - **Supply chain**: `cargo-deny`, `cargo-audit`, committed `Cargo.lock`, pinned CI actions
 - **Testing**: `cargo-nextest`, `proptest` for parsers, `cargo-fuzz` for untrusted input
 - **Release**: `cargo-dist` (prebuilt binaries, checksums), crates.io, Homebrew, Docker image
@@ -131,7 +120,7 @@ bugraiser/
 │   ├── bugraiser-scanners/       # built-in scanners
 │   ├── bugraiser-routers/        # disclosure routing
 │   ├── bugraiser-adapters/       # GitHub, GitLab, SMTP, ...
-│   └── bugraiser-sdk/            # public plugin API and types
+│   └── bugraiser-plugin/         # Rust SDK for external plugins (exists today)
 ├── templates/                    # report templates
 ├── tests/
 │   └── fixtures/vuln-app/        # intentionally vulnerable local test target

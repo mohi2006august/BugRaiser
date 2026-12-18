@@ -1,108 +1,73 @@
 # Plugin Guide
 
-BugRaiser supports two kinds of scanner plugins:
-
-| Kind | Language | Best for |
-|---|---|---|
-| **Built-in / crate plugin** | Rust, using `bugraiser-sdk` | Fast, deep integration, official scanners |
-| **External plugin** | Anything | Wrapping existing tools, quick experiments |
-
-> **Status:** external plugins (any language) work today with `bugraiser scan plugin <manifest> <path>`. The Rust crate API (`bugraiser-sdk`) below is a **draft** and not published yet.
+A plugin is a program plus a manifest. BugRaiser starts it with
+`bugraiser scan plugin <manifest> <path>`, writes one JSON request to its standard input, and
+reads findings from its standard output, one JSON object per line. Write it in any language; in
+Rust, the [`bugraiser-plugin`](../crates/bugraiser-plugin) crate handles the protocol for you.
 
 ## Rules every plugin must follow
 
-1. **Never make network requests directly.** Use the HTTP client from the scan context. It enforces the authorization scope, the rate limiter, the user agent, and audit logging. External plugins that need the network must declare it and are given a proxy.
+1. **Never make network requests directly.** Plugins that declare `network = true` are refused until BugRaiser provides a scoped proxy that enforces the authorization scope, rate limits, and audit logging.
 2. **Detect, do not exploit.** No payloads that gain access, change data, or cause outages.
 3. **Declare** whether you need network access and authorization.
 4. **Report a confidence** between 0.0 and 1.0 and a deterministic reproduction where possible.
 5. **Never write secrets** into findings. Report location and type, not the value.
 
-## Rust plugin
+## Rust plugins
 
-Crate naming convention: `bugraiser-scanner-<name>`.
+The `bugraiser-plugin` crate reads the request, writes each finding in the line format below as
+soon as you emit it (so findings already written are kept if the plugin fails later), drops
+findings past the request's limit, and exits with the codes in the table below. It is not on
+crates.io yet; depend on it from the repository:
 
 ```toml
-# Cargo.toml
-[package]
-name = "bugraiser-scanner-security-txt"
-version = "0.1.0"
-edition = "2021"
-license = "MIT OR Apache-2.0"
-
 [dependencies]
-bugraiser-sdk = "0.1"
-async-trait = "0.1"
+bugraiser-plugin = { git = "https://github.com/mohi2006august/Vulnerabilities-issuer" }
 ```
 
-### The trait
+A complete plugin that flags `DEBUG = True` in a Django settings file:
 
 ```rust
-#[async_trait]
-pub trait Scanner: Send + Sync {
-    fn name(&self) -> &'static str;
-    fn category(&self) -> Category;           // Deps | Sast | Secrets | WebPassive | WebActive | Bugs
-    fn requires_authorization(&self) -> bool;
+use bugraiser_plugin::{Finding, Kind, Location, run};
 
-    async fn scan(
-        &self,
-        target: &Target,
-        ctx: &ScanContext,
-    ) -> Result<Vec<Finding>, ScanError>;
-}
-```
-
-### Worked example: check for `security.txt`
-
-```rust
-use async_trait::async_trait;
-use bugraiser_sdk::{
-    Category, Finding, FindingKind, ScanContext, ScanError, Scanner, Severity, Target,
-};
-
-pub struct SecurityTxtScanner;
-
-#[async_trait]
-impl Scanner for SecurityTxtScanner {
-    fn name(&self) -> &'static str { "security-txt" }
-    fn category(&self) -> Category { Category::WebPassive }
-    fn requires_authorization(&self) -> bool { true }
-
-    async fn scan(&self, target: &Target, ctx: &ScanContext) -> Result<Vec<Finding>, ScanError> {
-        let url = target.url()?.join("/.well-known/security.txt")?;
-
-        // Rate-limited, scope-checked, logged.
-        let resp = ctx.http().get(url.clone()).send().await?;
-        if resp.status().is_success() {
-            return Ok(vec![]);
+fn main() {
+    run(|request, output| {
+        let settings = request.target.path.join("settings.py");
+        for (number, line) in std::fs::read_to_string(&settings)?.lines().enumerate() {
+            if line.trim() == "DEBUG = True" {
+                output.emit(&Finding {
+                    title: "Debug mode enabled in production settings".to_owned(),
+                    kind: Some(Kind::Hardening),
+                    location: Some(Location {
+                        file: "settings.py".to_owned(),
+                        line: Some(number as u64 + 1),
+                    }),
+                    severity: Some("low".to_owned()),
+                    confidence: Some(0.9),
+                    ..Finding::default()
+                })?;
+            }
         }
-
-        Ok(vec![Finding::builder()
-            .scanner(self.name())
-            .kind(FindingKind::Hardening)
-            .title("No security.txt published")
-            .location(url.as_str())
-            .severity(Severity::Info)
-            .confidence(0.95)
-            .description("Researchers have no documented way to report vulnerabilities privately.")
-            .recommendation("Publish /.well-known/security.txt (RFC 9116).")
-            .build()?])
-    }
+        Ok(())
+    })
 }
 ```
 
-### Registering
+Build it, put the program next to a manifest with `command = ["./debug-check"]` (see below), and
+run `bugraiser scan plugin ./bugraiser-plugin.toml ./project`. Any error from the closure exits
+with code 1; return `bugraiser_plugin::MissingDependency` when a tool or file the plugin needs is
+missing, to exit with code 3.
+
+Test a plugin without BugRaiser through `run_with`, which takes the request as any reader and
+returns the exit code:
 
 ```rust
-pub fn register(registry: &mut bugraiser_sdk::Registry) {
-    registry.add(Box::new(SecurityTxtScanner));
-}
+let request = r#"{"protocol":1,"target":{"kind":"repo","path":"tests/fixtures/app"},"limits":{"timeout_seconds":300,"max_findings":500}}"#;
+let (mut output, mut errors) = (Vec::new(), Vec::new());
+assert_eq!(bugraiser_plugin::run_with(request.as_bytes(), &mut output, &mut errors, scan), 0);
 ```
 
-### Testing
-
-- Unit-test parsing and decision logic with fixtures.
-- Integration-test against `tests/fixtures/vuln-app/` (a local intentionally vulnerable app), never real third-party sites.
-- Use the SDK's `MockContext` to assert that your plugin only calls `ctx.http()` for in-scope URLs.
+Test against local fixtures only, never real third-party sites or repositories.
 
 ## External plugin (any language)
 

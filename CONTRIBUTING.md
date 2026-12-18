@@ -84,7 +84,7 @@ Read [AGENTS.md](AGENTS.md). It sets the rules for keeping changes small and avo
 
 Follow `docs/PLUGIN_GUIDE.md`. In short:
 
-1. Implement the `Scanner` trait from `bugraiser-sdk`, or write an external plugin with a manifest.
+1. Write an external plugin with a manifest, in Rust with the `bugraiser-plugin` crate or in any other language.
 2. Emit findings in the standard schema, with a confidence value and, where possible, a deterministic reproduction.
 3. Add unit tests with fixtures and a README section describing what it does and does not detect.
 4. Document its network behavior and request rate.

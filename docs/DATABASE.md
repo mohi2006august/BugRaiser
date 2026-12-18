@@ -232,8 +232,10 @@ so it is safe while scans or the API are writing; copying the file by hand at th
 moment can catch it half-written. The copy holds the same unreported findings and
 evidence (still sealed, if you use an evidence key), so keep it as private as the
 original: like exports, it is owner-only on Linux and macOS, and an existing file is
-never replaced. To use a backup, point BugRaiser at it with `BUGRAISER_DATABASE`, or
-copy it over the original while nothing is running; `audit verify` checks its history.
+never replaced. `backup` opens the database read-only and never upgrades it, so after
+installing a new version, run it before any other command to keep a copy of the old
+schema. To use a backup, point BugRaiser at it with `BUGRAISER_DATABASE`, or copy it over
+the original while nothing is running; `audit verify` checks its history.
 
 ## Reading it directly
 

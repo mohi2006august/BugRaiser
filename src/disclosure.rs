@@ -335,19 +335,18 @@ fn cna_routes(list: &[Value], vendor: &str) -> (Vec<Route>, Vec<String>) {
                         .flatten()
                         .filter_map(move |entry| entry[inner].as_str())
                 };
-                for text in field("email", "emailAddr") {
-                    // Picks the address out of stray spaces and drops malformed ones.
-                    routes.extend(contacts_in(text).0.into_iter().map(|email| Route {
+                // The whole field must be one address: picking a match out of it could
+                // turn "o'connor@" into a different mailbox, "connor@".
+                let emails = field("email", "emailAddr").map(str::trim);
+                for email in emails.filter(|email| valid_email(email)) {
+                    routes.push(Route {
                         channel: "email",
-                        destination: email,
+                        destination: email.to_owned(),
                         source: source.clone(),
-                    }));
+                    });
                 }
                 for url in field("contact", "url").chain(field("form", "url")) {
-                    if url.starts_with("https://")
-                        && url.len() <= 2_048
-                        && !url.contains(char::is_whitespace)
-                    {
+                    if usable_link(url) {
                         routes.push(Route {
                             channel: "web form (submit manually)",
                             destination: url.to_owned(),
@@ -366,12 +365,20 @@ fn cna_routes(list: &[Value], vendor: &str) -> (Vec<Route>, Vec<String>) {
                     .into_iter()
                     .flatten()
                     .filter_map(|policy| policy["url"].as_str())
-                    .filter(|url| url.starts_with("https://"))
+                    .filter(|url| usable_link(url))
                     .map(|url| format!("Policy: {}", cna_text(&Value::from(url)))),
             );
         }
     }
     (routes, notes)
+}
+
+/// An https link with a host, short enough to show, and without spaces.
+fn usable_link(url: &str) -> bool {
+    url.starts_with("https://")
+        && url.len() <= 2_048
+        && !url.contains(char::is_whitespace)
+        && crate::authz::target_host(url).is_some_and(|host| !host.is_empty())
 }
 
 /// A CNA list field as plain text: HTML tags removed, whitespace collapsed, and
@@ -395,9 +402,6 @@ pub(crate) fn discover(
     site: Option<&str>,
     vendor: Option<&str>,
 ) -> Result<(Vec<Route>, Vec<String>), Error> {
-    if vendor.is_some_and(|vendor| vendor.trim().chars().count() < 3) {
-        return Err(invalid("--vendor needs at least 3 characters"));
-    }
     let agent = http::agent();
     let mut routes = Vec::new();
     let mut notes = Vec::new();
@@ -934,15 +938,20 @@ pub(crate) fn advisory_allowed(
 }
 
 /// Builds an unsent RFC 5322 message the user opens and sends from their own client.
-pub(crate) fn email_draft(to: &str, finding: &Finding, report: &str) -> Result<String, Error> {
-    let valid = to.len() <= 254
-        && to.split_once('@').is_some_and(|(local, domain)| {
+/// One plain email address: a local part and a dotted domain, in the characters
+/// RFC 5322 allows unquoted.
+fn valid_email(address: &str) -> bool {
+    address.len() <= 254
+        && address.split_once('@').is_some_and(|(local, domain)| {
             !local.is_empty() && domain.contains('.') && !domain.starts_with('.')
         })
-        && to
+        && address
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"@.!#$%&'*+/=?^_`{|}~-".contains(&byte));
-    if !valid {
+            .all(|byte| byte.is_ascii_alphanumeric() || b"@.!#$%&'*+/=?^_`{|}~-".contains(&byte))
+}
+
+pub(crate) fn email_draft(to: &str, finding: &Finding, report: &str) -> Result<String, Error> {
+    if !valid_email(to) {
         return Err(invalid("--to must be a single email address"));
     }
     let body = report.replace("\r\n", "\n").replace('\n', "\r\n");
@@ -1125,6 +1134,13 @@ mod tests {
                 "CNA",
             ),
             cna(
+                "oconnor",
+                "O'Connor Labs",
+                "o'connor@labs.example",
+                "https://",
+                "CNA",
+            ),
+            cna(
                 "mitre",
                 "MITRE Corporation",
                 "cve@mitre.example",
@@ -1170,6 +1186,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["https://acme.example/report"]
         );
+        // A whole address is kept as it is, never cut down to the part that
+        // matches a pattern; a link without a host is dropped.
+        let (routes, _) = cna_routes(&list, "o'connor labs");
+        assert_eq!(
+            routes
+                .iter()
+                .map(|route| route.destination.as_str())
+                .collect::<Vec<_>>(),
+            ["o'connor@labs.example"]
+        );
+        assert!(!usable_link("https://") && !usable_link("https:///path"));
         // Too vague, and no match at all.
         let many = (0..4)
             .map(|n| {

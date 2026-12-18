@@ -57,6 +57,11 @@ pub(crate) enum Command {
     Serve,
     /// Abort every running scan that uses this database.
     Stop,
+    /// Copy the whole database to a new file, safely while other commands or the API run.
+    Backup {
+        /// Where to write the copy. The file must not exist yet.
+        path: PathBuf,
+    },
     /// API users and their roles.
     Users {
         #[command(subcommand)]
@@ -481,6 +486,13 @@ pub(crate) async fn execute(
     resolve_finding_ids(&state, &mut command)?;
     match command {
         Command::Init { .. } | Command::Stop => {}
+        Command::Backup { path } => {
+            state.backup(&path)?;
+            println!(
+                "Backed up the database to {}. The copy holds unreported findings: keep it private.",
+                path.display()
+            );
+        }
         Command::Users { command } => match command {
             UserCommand::Add { name, role } => {
                 let token = state.add_user(&name, role)?;

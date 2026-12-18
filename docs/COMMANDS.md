@@ -14,6 +14,7 @@ Every `bugraiser` command. `bugraiser <command> --help` prints the same options 
 | `--config <PATH>` | Uses this configuration file (works with any command) |
 | `bugraiser init --accept-responsible-use [--project]` | Shows the responsible-use rules and writes a configuration recording acceptance; `--project` writes `./bugraiser.toml` |
 | `bugraiser stop` | Aborts every running scan that uses the same database (between files, requests, and while external tools run) |
+| `bugraiser backup <PATH>` | Writes a consistent copy of the whole database to a new file, safe while scans or the API run ([DATABASE.md](DATABASE.md#backups)) |
 
 In the home screen, type any command below, with or without a leading `/`. It also takes `/help` (or `?`), `/status`, `/clear`, and `/quit` (or `exit`, `q`).
 

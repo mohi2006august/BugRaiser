@@ -427,6 +427,24 @@ impl AppState {
         })
     }
 
+    /// Writes a consistent copy of the whole database to a new file at `path`, safe
+    /// while other commands or the API write. Like exports, the copy is owner-only
+    /// on Unix and never replaces an existing file.
+    pub(crate) fn backup(&self, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+        let target = path
+            .to_str()
+            .ok_or("the backup path must be valid Unicode")?;
+        let connection = self.connection()?;
+        crate::write_new_file(path, b"")?;
+        // VACUUM INTO reads in one transaction and accepts an existing empty file.
+        connection
+            .execute("VACUUM INTO ?1", [target])
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(path);
+            })?;
+        Ok(())
+    }
+
     pub(crate) fn connection(&self) -> Result<std::sync::MutexGuard<'_, Connection>, ApiError> {
         self.connection
             .lock()

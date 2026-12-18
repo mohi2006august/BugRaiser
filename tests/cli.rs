@@ -30,7 +30,6 @@ impl Sandbox {
         let mut command = Command::new(env!("CARGO_BIN_EXE_bugraiser"));
         command
             .args(args)
-            .envs(envs.iter().copied())
             .current_dir(&self.dir)
             .env("BUGRAISER_DATABASE", self.path("test.db"))
             .env("HOME", &self.dir)
@@ -38,7 +37,9 @@ impl Sandbox {
             .env_remove("BUGRAISER_CONFIG")
             .env_remove("BUGRAISER_API_TOKEN")
             .env_remove("BUGRAISER_EVIDENCE_KEY")
-            .env_remove("RUST_LOG");
+            .env_remove("RUST_LOG")
+            // Last, so a test can override the defaults above.
+            .envs(envs.iter().copied());
         command
     }
 
@@ -155,6 +156,38 @@ fn route_by_package_refuses_gitlab_com_projects_when_another_gitlab_is_configure
     assert!(
         String::from_utf8_lossy(&output.stderr)
             .contains("BUGRAISER_GITLAB_URL points to https://gitlab.example.test")
+    );
+}
+
+#[test]
+fn backup_writes_a_working_copy_and_never_overwrites() {
+    let sandbox = Sandbox::new();
+    let id = sandbox.add("Backed up issue", "vulnerability");
+    let copy = sandbox.path("copy.db");
+    let copy = copy.to_str().unwrap();
+    assert!(
+        sandbox
+            .ok(&["backup", copy])
+            .contains("Backed up the database")
+    );
+    // The copy is a complete database: the finding and an intact audit chain.
+    let on_copy = |args: &[&str]| {
+        let output = sandbox.run_with(args, &[("BUGRAISER_DATABASE", copy)]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert!(on_copy(&["findings", "show", &id]).contains("Backed up issue"));
+    assert!(on_copy(&["audit", "verify"]).contains("intact"));
+    let before = std::fs::read(copy).unwrap();
+    assert!(!sandbox.fails(&["backup", copy]).is_empty());
+    assert_eq!(
+        std::fs::read(copy).unwrap(),
+        before,
+        "an existing file is never replaced"
     );
 }
 

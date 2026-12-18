@@ -1,0 +1,8 @@
+[book]
+title = "BugRaiser"
+description = "Find, verify, and responsibly report vulnerabilities, with human review before anything is sent"
+language = "en"
+src = "docs"
+
+[output.html]
+git-repository-url = "https://github.com/mohi2006august/Vulnerabilities-issuer"

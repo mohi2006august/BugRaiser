@@ -35,7 +35,7 @@ pre-commit install                                   # runs fmt, clippy, and git
 1. Open or claim an issue before starting large work.
 2. Branch from `main`: `feat/<name>` or `fix/<name>`.
 3. Keep PRs focused and under about 400 lines when possible.
-4. Add tests and docs, and an entry in `CHANGELOG.md` under *Unreleased*.
+4. Add tests and docs, and an entry in `CHANGELOG.md` under *Unreleased*. A new page in `docs/` also goes in `docs/SUMMARY.md`, the documentation site's table of contents; `mdbook serve` previews the site locally.
 5. Run these locally:
    ```bash
    cargo fmt --all -- --check

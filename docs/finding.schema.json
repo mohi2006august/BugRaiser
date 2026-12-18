@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/mohi2006august/Vulnerabilities-issuer/blob/main/docs/finding.schema.json",
+  "$id": "https://github.com/mohi2006august/BugRaiser/blob/main/docs/finding.schema.json",
   "title": "BugRaiser findings interchange",
   "type": "array",
   "maxItems": 5000,

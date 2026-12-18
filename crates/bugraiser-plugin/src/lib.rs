@@ -1,4 +1,4 @@
-//! Write [BugRaiser](https://github.com/mohi2006august/Vulnerabilities-issuer)
+//! Write [BugRaiser](https://github.com/mohi2006august/BugRaiser)
 //! scanner plugins in Rust.
 //!
 //! BugRaiser runs a plugin with `bugraiser scan plugin MANIFEST PATH`: it writes

@@ -3,7 +3,7 @@
 A plugin is a program plus a manifest. BugRaiser starts it with
 `bugraiser scan plugin <manifest> <path>`, writes one JSON request to its standard input, and
 reads findings from its standard output, one JSON object per line. Write it in any language; in
-Rust, the [`bugraiser-plugin`](https://github.com/mohi2006august/Vulnerabilities-issuer/tree/main/crates/bugraiser-plugin) crate handles the protocol for you.
+Rust, the [`bugraiser-plugin`](https://github.com/mohi2006august/BugRaiser/tree/main/crates/bugraiser-plugin) crate handles the protocol for you.
 
 ## Rules every plugin must follow
 
@@ -22,7 +22,7 @@ crates.io yet; depend on it from the repository:
 
 ```toml
 [dependencies]
-bugraiser-plugin = { git = "https://github.com/mohi2006august/Vulnerabilities-issuer" }
+bugraiser-plugin = { git = "https://github.com/mohi2006august/BugRaiser" }
 ```
 
 A complete plugin that flags `DEBUG = True` in a Django settings file:

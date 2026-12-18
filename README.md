@@ -40,16 +40,16 @@ Planned: a plugin SDK, HackerOne and Bugcrowd drafts, and a documentation site. 
 **From source**, for the newest features (needs Rust 1.89 or later):
 
 ```sh
-cargo install --git https://github.com/mohi2006august/Vulnerabilities-issuer --locked
+cargo install --git https://github.com/mohi2006august/BugRaiser --locked
 ```
 
 From a clone, `cargo install --path . --locked` does the same. Either way, `bugraiser` lands in `~/.cargo/bin`, which rustup puts on your `PATH`.
 
-**Release archives:** download an archive for your platform from [GitHub Releases](https://github.com/mohi2006august/Vulnerabilities-issuer/releases): Linux (x86-64, ARM64), macOS (Apple silicon, Intel), and Windows (x86-64). Each release lists SHA-256 checksums in `SHA256SUMS`, and every archive carries a signed build-provenance attestation:
+**Release archives:** download an archive for your platform from [GitHub Releases](https://github.com/mohi2006august/BugRaiser/releases): Linux (x86-64, ARM64), macOS (Apple silicon, Intel), and Windows (x86-64). Each release lists SHA-256 checksums in `SHA256SUMS`, and every archive carries a signed build-provenance attestation:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
-gh attestation verify bugraiser-x86_64-unknown-linux-gnu.tar.gz --repo mohi2006august/Vulnerabilities-issuer
+gh attestation verify bugraiser-x86_64-unknown-linux-gnu.tar.gz --repo mohi2006august/BugRaiser
 ```
 
 Or run the container image (Linux x86-64), which stores findings in a `/data` volume and runs as an unprivileged user:
@@ -89,7 +89,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: bugraiser
-    uses: mohi2006august/Vulnerabilities-issuer@v0.2.0
+    uses: mohi2006august/BugRaiser@v0.2.0
     with:
       offline: "false"          # "true" keeps package names on the runner
       fail-on-findings: "false"
@@ -173,4 +173,4 @@ at your option. Unless you state otherwise, contributions you submit are dual-li
 
 ## Status
 
-Pre-1.0 and under active development, written in Rust. Scanning, review, routing, report drafting, gated submission, the audit log, and the local API all work today; the latest release is listed on [GitHub Releases](https://github.com/mohi2006august/Vulnerabilities-issuer/releases), and [CHANGELOG.md](CHANGELOG.md) shows what changed since. Review every finding before acting on it. Next up: see [ROADMAP.md](ROADMAP.md).
+Pre-1.0 and under active development, written in Rust. Scanning, review, routing, report drafting, gated submission, the audit log, and the local API all work today; the latest release is listed on [GitHub Releases](https://github.com/mohi2006august/BugRaiser/releases), and [CHANGELOG.md](CHANGELOG.md) shows what changed since. Review every finding before acting on it. Next up: see [ROADMAP.md](ROADMAP.md).

@@ -13,4 +13,4 @@ machine and how to keep it there.
   site, the [`bugraiser-plugin` API reference](api/bugraiser_plugin/index.html).
 
 The source, releases, and issue tracker are on
-[GitHub](https://github.com/mohi2006august/Vulnerabilities-issuer).
+[GitHub](https://github.com/mohi2006august/BugRaiser).

@@ -58,7 +58,7 @@ If you encounter personal data, credentials, or secrets:
 
 ## 5. Rate limits and politeness
 
-Default cap: **5 requests per second per host**, with `User-Agent: BugRaiser/<version> (+https://github.com/mohi2006august/Vulnerabilities-issuer)`. Honor `robots.txt` for crawling unless the owner authorized otherwise.
+Default cap: **5 requests per second per host**, with `User-Agent: BugRaiser/<version> (+https://github.com/mohi2006august/BugRaiser)`. Honor `robots.txt` for crawling unless the owner authorized otherwise.
 
 ## 6. Legal notice
 

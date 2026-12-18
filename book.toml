@@ -5,4 +5,4 @@ language = "en"
 src = "docs"
 
 [output.html]
-git-repository-url = "https://github.com/mohi2006august/Vulnerabilities-issuer"
+git-repository-url = "https://github.com/mohi2006august/BugRaiser"

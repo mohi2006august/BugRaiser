@@ -13,6 +13,7 @@ All notable changes are documented here. The format follows
 - Short finding IDs: every command that names a finding accepts the first characters of its ID (at least 4, and enough to match one finding only; an ambiguous start is refused rather than guessed). The local API still takes full IDs.
 - `findings list` in a terminal shows a bordered table: 8-character IDs, aligned columns, coloured status and severity, and titles and targets sized to the terminal's width (shortened with … when needed, so rows fit 80 columns). Piped or redirected output keeps full IDs and the `|`-separated lines.
 - `bugraiser backup PATH` writes a consistent copy of the whole database with SQLite's `VACUUM INTO`, safe while scans or the API are writing. The copy is owner-only on Linux and macOS and never replaces an existing file.
+- A warning when the database is inside a git repository, where it could be committed, or in a folder that OneDrive, Dropbox, Google Drive, or iCloud Drive uploads; `backup` warns the same way about its destination.
 
 ### Changed
 - Terminal output escapes only control characters and invisible or direction-changing Unicode formatting (such as U+202E and zero-width spaces), so text cannot drive the terminal or disguise itself. Quotes, backslashes, and non-ASCII letters now print as they are instead of as escapes such as `\'` and `\u{e9}`.

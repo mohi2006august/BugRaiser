@@ -192,6 +192,34 @@ fn backup_writes_a_working_copy_and_never_overwrites() {
 }
 
 #[test]
+fn warns_when_the_database_or_a_backup_could_leak() {
+    let sandbox = Sandbox::new();
+    let stderr_with_database = |database: &Path, args: &[&str]| {
+        std::fs::create_dir_all(database.parent().unwrap()).unwrap();
+        let output = sandbox.run_with(args, &[("BUGRAISER_DATABASE", path_arg(database))]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let list = ["findings", "list"];
+    assert!(!stderr_with_database(&sandbox.path("private.db"), &list).contains("warning"));
+    std::fs::create_dir_all(sandbox.path("project/.git")).unwrap();
+    let in_repository = sandbox.path("project/data/bugraiser.db");
+    assert!(stderr_with_database(&in_repository, &list).contains("inside a git repository"));
+    let synced = sandbox.path("OneDrive - Contoso/bugraiser.db");
+    assert!(stderr_with_database(&synced, &list).contains("sync service"));
+    let backup = sandbox.path("project/backup.db");
+    let stderr = stderr_with_database(&sandbox.path("private.db"), &["backup", path_arg(&backup)]);
+    assert!(
+        stderr.contains("the backup is inside a git repository"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn commands_accept_the_start_of_a_finding_id() {
     let sandbox = Sandbox::new();
     let id = sandbox.add("Short ID issue", "vulnerability");

@@ -269,6 +269,9 @@ fn write_status(
         }
     };
     writeln!(out, "{line}")?;
+    if let Some(warning) = cli::database_location_warning(&database) {
+        writeln!(out, "{}", notice(&warning))?;
+    }
     let line = if config.safety.responsible_use_accepted.is_some() {
         good("Responsible-use rules accepted")
     } else {

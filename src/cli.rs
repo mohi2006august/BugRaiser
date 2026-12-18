@@ -1,6 +1,14 @@
 //! Command-line interface: argument definitions and command handlers.
 
-use std::{env, io::IsTerminal, path::PathBuf, sync::Arc};
+use std::{
+    env,
+    io::IsTerminal,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 
@@ -459,6 +467,53 @@ pub(crate) fn database_path(config: &AppConfig) -> Result<String, std::io::Error
     expand_home(&path)
 }
 
+/// Why `path` is a risky place for a file of unreported findings, if it is: inside
+/// a git work tree, where it could be committed, or in a folder a sync service
+/// uploads.
+pub(crate) fn exposed_location(path: &Path) -> Option<&'static str> {
+    let path = std::path::absolute(path).ok()?;
+    let mut folders = path.ancestors().skip(1);
+    // `.git` is a folder in a clone, and a file in worktrees and submodules.
+    if folders.clone().any(|folder| folder.join(".git").exists()) {
+        return Some("inside a git repository, where it could be committed");
+    }
+    folders
+        .any(|folder| {
+            folder
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    // OneDrive folders are "OneDrive" or "OneDrive - Organisation";
+                    // iCloud Drive is "iCloudDrive" on Windows, "Mobile Documents" on macOS.
+                    name.starts_with("OneDrive")
+                        || [
+                            "Dropbox",
+                            "Google Drive",
+                            "My Drive",
+                            "iCloudDrive",
+                            "Mobile Documents",
+                        ]
+                        .contains(&name)
+                })
+        })
+        .then_some(
+            "in a folder a sync service uploads (OneDrive, Dropbox, Google Drive, or iCloud)",
+        )
+}
+
+/// A warning when the database sits where it could leak, given once per process
+/// so the interactive shell does not repeat it for every command.
+pub(crate) fn database_location_warning(database: &str) -> Option<String> {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    let reason = exposed_location(Path::new(database))?;
+    (!WARNED.swap(true, Ordering::Relaxed)).then(|| {
+        format!(
+            "The database {} is {reason}. It holds unreported vulnerabilities: move it with storage.path or BUGRAISER_DATABASE (see docs/DATABASE.md).",
+            terminal_text(database)
+        )
+    })
+}
+
 /// Runs one command, from the command line or from the interactive shell.
 pub(crate) async fn execute(
     config_path: Option<PathBuf>,
@@ -473,6 +528,9 @@ pub(crate) async fn execute(
     }
     let config = load_config(config_path)?;
     let database_path = database_path(&config)?;
+    if let Some(warning) = database_location_warning(&database_path) {
+        eprintln!("warning: {warning}");
+    }
     let stop_file = PathBuf::from(format!("{database_path}.stop"));
     if let Command::Stop = command {
         scan::request_stop(&stop_file, now_unix())?;
@@ -488,6 +546,9 @@ pub(crate) async fn execute(
         Command::Init { .. } | Command::Stop => {}
         Command::Backup { path } => {
             state.backup(&path)?;
+            if let Some(reason) = exposed_location(&path) {
+                eprintln!("warning: the backup is {reason}. Keep it somewhere private.");
+            }
             println!(
                 "Backed up the database to {}. The copy holds unreported findings: keep it private.",
                 path.display()

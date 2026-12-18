@@ -37,6 +37,10 @@ The file holds unreported vulnerabilities. Keep it:
   Windows it inherits the folder's permissions, and your user folder is private to
   your account by default.
 
+BugRaiser warns on every command (once per home-screen session) when the database is
+inside a git repository or a folder that OneDrive, Dropbox, Google Drive, or iCloud
+Drive uploads, and `backup` warns the same way about where it writes the copy.
+
 Set `BUGRAISER_EVIDENCE_KEY` (64 hex characters) before storing evidence from real
 targets, so evidence is encrypted with AES-256-GCM. Keep the key in a password
 manager: evidence stored with it cannot be read without it.
@@ -248,7 +252,7 @@ chain, and `audit verify` will not show it.
 
 | Gap | Risk | Planned direction |
 |---|---|---|
-| `./bugraiser.db` fallback | Databases scattered across folders, possibly synced or committed | Warn when the database is inside a git work tree or a synced folder |
+| `./bugraiser.db` fallback | Databases scattered across folders | A warning covers repositories and synced folders; other places are not checked |
 | Status, severity, and kind are checked in code, not by the schema | A hand-edited row can hold an unknown value | `CHECK` constraints in a future migration (needs a table rebuild) |
 | Windows file permissions are inherited | A database placed in a shared folder is readable by others | Document the home-folder location; tighten the ACL if needed |
 | Rollback journal, not WAL | The CLI waits while the API writes, and the reverse | WAL mode if concurrent use grows |

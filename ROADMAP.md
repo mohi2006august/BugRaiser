@@ -50,7 +50,7 @@ Dates are targets, not promises. Start from the safest, highest-value pieces.
 
 ## Milestone 5: Hardening and 1.0
 - [ ] Third-party security review of the safety layer
-- [ ] Documentation site (mdBook) and published rustdoc for the SDK
+- [ ] Documentation site (mdBook) and published rustdoc for the SDK (built by the Docs workflow; publishing needs GitHub Pages enabled)
 - [ ] Localization of templates
 - [ ] Stable plugin API (semver)
 - [ ] 1.0 release

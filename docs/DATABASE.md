@@ -37,6 +37,10 @@ The file holds unreported vulnerabilities. Keep it:
   Windows it inherits the folder's permissions, and your user folder is private to
   your account by default.
 
+BugRaiser warns on every command (once per home-screen session) when the database is
+inside a git repository or a folder that OneDrive, Dropbox, Google Drive, or iCloud
+Drive uploads, and `backup` warns the same way about where it writes the copy.
+
 Set `BUGRAISER_EVIDENCE_KEY` (64 hex characters) before storing evidence from real
 targets, so evidence is encrypted with AES-256-GCM. Keep the key in a password
 manager: evidence stored with it cannot be read without it.
@@ -192,6 +196,10 @@ every screen reads the same way.
   deleted; only evidence can be purged.
 - **Bounded input:** imports take at most 5,000 findings and 8 MiB, and exports at
   most 50,000 findings.
+- **Known values:** `CHECK` constraints (`known_status`, `known_kind`) reject a
+  status or kind BugRaiser does not know, even from a hand-written `INSERT` or
+  `UPDATE`. Severity stays free text, because scanners and imports use more values
+  than critical, high, medium, and low.
 - **Concurrency:** foreign keys are on, and writers wait up to 5 seconds for each
   other (CLI and API on the same file) instead of failing.
 
@@ -205,11 +213,27 @@ The schema version is SQLite's `PRAGMA user_version`. Each migration runs in one
 | 0 | `findings`, `audit_log`, `evidence` |
 | 1 | Finding kind, details, references, CVSS, confidence, and fingerprint; the hash chain, backfilled for existing entries |
 | 2 | `api_users`, and the actor of each audit entry |
+| 3 | `CHECK` constraints on finding status and kind, by rebuilding `findings` with every row and ID unchanged. A row holding an unknown value stops the upgrade and leaves the file at version 2 |
 
-New migrations add columns or tables, backfill deterministically, bump
-`user_version` in the same transaction, and never rewrite audit entries.
+New migrations add columns or tables (or rebuild a table when SQLite offers no other
+way, as version 3 does), backfill deterministically, bump `user_version` in the same
+transaction, and never rewrite audit entries.
 Opening a database with an older BugRaiser than the one that last migrated it is not
 supported.
+
+## Backups
+
+```sh
+bugraiser backup ~/bugraiser-backups/2026-12-18.db
+```
+
+`backup` writes a consistent copy of the whole database with SQLite's `VACUUM INTO`,
+so it is safe while scans or the API are writing; copying the file by hand at that
+moment can catch it half-written. The copy holds the same unreported findings and
+evidence (still sealed, if you use an evidence key), so keep it as private as the
+original: like exports, it is owner-only on Linux and macOS, and an existing file is
+never replaced. To use a backup, point BugRaiser at it with `BUGRAISER_DATABASE`, or
+copy it over the original while nothing is running; `audit verify` checks its history.
 
 ## Reading it directly
 
@@ -234,8 +258,7 @@ chain, and `audit verify` will not show it.
 
 | Gap | Risk | Planned direction |
 |---|---|---|
-| No backup command | Copying the file while the API writes can catch it half-written | `bugraiser backup <path>` using `VACUUM INTO`, which takes a consistent snapshot |
-| `./bugraiser.db` fallback | Databases scattered across folders, possibly synced or committed | Warn when the database is inside a git work tree or a synced folder |
-| Status, severity, and kind are checked in code, not by the schema | A hand-edited row can hold an unknown value | `CHECK` constraints in a future migration (needs a table rebuild) |
+| `./bugraiser.db` fallback | Databases scattered across folders | A warning covers repositories and synced folders; other places are not checked |
+| Severity is free text | Filters and sorting by severity miss unusual values | Normalise known aliases on import if it matters in practice |
 | Windows file permissions are inherited | A database placed in a shared folder is readable by others | Document the home-folder location; tighten the ACL if needed |
 | Rollback journal, not WAL | The CLI waits while the API writes, and the reverse | WAL mode if concurrent use grows |

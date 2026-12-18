@@ -236,7 +236,53 @@ pub(crate) fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
         )?;
         transaction.commit()?;
     }
+    if version < 3 {
+        // Rebuilding a table referenced by audit_log and evidence needs foreign keys
+        // off, which SQLite only allows outside a transaction.
+        connection.execute_batch("PRAGMA foreign_keys = OFF")?;
+        let rebuilt = migrate_to_v3(connection);
+        connection.execute_batch("PRAGMA foreign_keys = ON")?;
+        rebuilt?;
+    }
     Ok(())
+}
+
+/// Rebuilds `findings` with CHECK constraints on status and kind, the only way
+/// SQLite can add them. Every row and ID is copied unchanged, so references from
+/// audit_log and evidence stay valid. A row with a value outside the lists fails
+/// the copy, and the whole migration rolls back. Severity stays free text: scanners
+/// and imports use more values than critical, high, medium, and low.
+fn migrate_to_v3(connection: &mut Connection) -> rusqlite::Result<()> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    transaction.execute_batch(&format!(
+        "CREATE TABLE findings_v3 (
+             id TEXT PRIMARY KEY,
+             title TEXT NOT NULL,
+             target TEXT NOT NULL,
+             scanner TEXT NOT NULL,
+             component TEXT,
+             severity TEXT,
+             status TEXT NOT NULL CONSTRAINT known_status CHECK (status IN (
+                 'needs-review', 'approved', 'rejected', 'duplicate', 'false-positive',
+                 'submitted', 'acknowledged', 'fixed', 'disclosed')),
+             created_at INTEGER NOT NULL,
+             kind TEXT NOT NULL DEFAULT 'vulnerability'
+                 CONSTRAINT known_kind CHECK (kind IN ('vulnerability', 'hardening', 'bug')),
+             details TEXT,
+             refs TEXT NOT NULL DEFAULT '[]',
+             cvss_vector TEXT,
+             cvss_score REAL,
+             confidence REAL,
+             fingerprint TEXT
+         );
+         INSERT INTO findings_v3 ({FINDING_COLUMNS}) SELECT {FINDING_COLUMNS} FROM findings;
+         DROP TABLE findings;
+         ALTER TABLE findings_v3 RENAME TO findings;
+         CREATE UNIQUE INDEX findings_fingerprint ON findings(fingerprint);
+         CREATE INDEX findings_status ON findings(status);
+         PRAGMA user_version = 3;"
+    ))?;
+    transaction.commit()
 }
 
 pub(crate) fn migrate_to_v1(connection: &mut Connection) -> rusqlite::Result<()> {
@@ -425,6 +471,24 @@ impl AppState {
             evidence_key: None,
             rate_limits: Arc::default(),
         })
+    }
+
+    /// Writes a consistent copy of the whole database to a new file at `path`, safe
+    /// while other commands or the API write. Like exports, the copy is owner-only
+    /// on Unix and never replaces an existing file.
+    pub(crate) fn backup(&self, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+        let target = path
+            .to_str()
+            .ok_or("the backup path must be valid Unicode")?;
+        let connection = self.connection()?;
+        crate::write_new_file(path, b"")?;
+        // VACUUM INTO reads in one transaction and accepts an existing empty file.
+        connection
+            .execute("VACUUM INTO ?1", [target])
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(path);
+            })?;
+        Ok(())
     }
 
     pub(crate) fn connection(&self) -> Result<std::sync::MutexGuard<'_, Connection>, ApiError> {
@@ -1324,6 +1388,64 @@ mod tests {
         drop(state);
         // Opening again must not re-run the migration.
         drop(AppState::open(path.to_str().unwrap()).unwrap());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn schema_rejects_unknown_status_and_kind_and_keeps_references() {
+        let state = AppState::open(":memory:").unwrap();
+        let connection = state.connection().unwrap();
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 3);
+        let insert = |id: &str, status: &str, kind: &str| {
+            connection.execute(
+                "INSERT INTO findings (id, title, target, scanner, status, created_at, kind) VALUES (?1, 't', 'x', 'manual', ?2, 1, ?3)",
+                params![id, status, kind],
+            )
+        };
+        insert("a", "needs-review", "bug").unwrap();
+        let error = |result: rusqlite::Result<usize>| result.unwrap_err().to_string();
+        assert!(error(insert("b", "pending", "bug")).contains("known_status"));
+        assert!(error(insert("c", "approved", "feature")).contains("known_kind"));
+        // The rebuilt table is still the target of audit_log's and evidence's keys.
+        assert!(
+            error(connection.execute(
+                "INSERT INTO audit_log (finding_id, action, created_at) VALUES ('missing', 'created', 1)",
+                [],
+            ))
+            .contains("FOREIGN KEY")
+        );
+    }
+
+    #[test]
+    fn an_unknown_status_stops_the_upgrade_and_changes_nothing() {
+        let path = std::env::temp_dir().join(format!("bugraiser-{}.db", Uuid::new_v4()));
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE findings (id TEXT PRIMARY KEY, title TEXT NOT NULL, target TEXT NOT NULL, scanner TEXT NOT NULL, component TEXT, severity TEXT, status TEXT NOT NULL, created_at INTEGER NOT NULL);
+                 INSERT INTO findings VALUES ('a', 'Edited by hand', 'repo', 'manual', NULL, NULL, 'pending', 1);",
+            )
+            .unwrap();
+        let error = AppState::open(path.to_str().unwrap()).err().unwrap();
+        assert!(error.to_string().contains("known_status"), "{error}");
+        let connection = Connection::open(&path).unwrap();
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            version, 2,
+            "earlier migrations stand; version 3 rolled back"
+        );
+        let status: String = connection
+            .query_row("SELECT status FROM findings WHERE id = 'a'", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(status, "pending");
+        drop(connection);
         std::fs::remove_file(path).unwrap();
     }
 

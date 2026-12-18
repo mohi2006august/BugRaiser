@@ -12,8 +12,13 @@ All notable changes are documented here. The format follows
 - `bugraiser` with no command opens an interactive home screen in a terminal: a banner, the database and how many findings need review, responsible-use and GitHub-token status, the current folder and branch, and a prompt where any command can be typed (`/scan repo .`, `/review`, `/help`, `/quit`). Each line runs exactly as on the command line. Outside a terminal it prints help, as before. Colours honour `NO_COLOR`; no new crates.
 - Short finding IDs: every command that names a finding accepts the first characters of its ID (at least 4, and enough to match one finding only; an ambiguous start is refused rather than guessed). The local API still takes full IDs.
 - `findings list` in a terminal shows a bordered table: 8-character IDs, aligned columns, coloured status and severity, and titles and targets sized to the terminal's width (shortened with … when needed, so rows fit 80 columns). Piped or redirected output keeps full IDs and the `|`-separated lines.
+- `bugraiser backup PATH` writes a consistent copy of the whole database with SQLite's `VACUUM INTO`, safe while scans or the API are writing. The copy is owner-only on Linux and macOS and never replaces an existing file.
+- A warning when the database is inside a git repository, where it could be committed, or in a folder that OneDrive, Dropbox, Google Drive, or iCloud Drive uploads; `backup` warns the same way about its destination.
+- `findings report ID hackerone` and `findings report ID bugcrowd` write drafts laid out like those platforms' report forms (Bugcrowd's Overview, Walkthrough and POC, Vulnerability evidence, and Demonstrated impact sections, with a prompt to pick the VRT category), for pasting in by hand. The local API accepts the same template names. Nothing is submitted.
+- `disclosure route --vendor NAME` adds the vendor's CVE Numbering Authority (CNA) contacts from the CVE Program's published list, with the CNA's scope and disclosure policy as notes. An exact name match wins over partial ones; vague names are refused, and an unknown vendor gets the CNAs of last resort. The list is downloaded whole and matched locally, so the vendor name is never sent.
 
 ### Changed
+- Database schema version 3: `CHECK` constraints reject an unknown finding status or kind, even from a hand-written query. The upgrade rebuilds the `findings` table in one transaction when a database is first opened, keeping every row and ID; if a hand-edited row holds an unknown value, the upgrade stops and the file stays at version 2. `bugraiser backup` before upgrading keeps a copy.
 - Terminal output escapes only control characters and invisible or direction-changing Unicode formatting (such as U+202E and zero-width spaces), so text cannot drive the terminal or disguise itself. Quotes, backslashes, and non-ASCII letters now print as they are instead of as escapes such as `\'` and `\u{e9}`.
 
 ## [0.2.0] - 2026-12-13
@@ -85,7 +90,7 @@ All notable changes are documented here. The format follows
 2. Bump the version in `Cargo.toml` and run `cargo update -w`.
 3. Tag `vX.Y.Z` (signed) and push. The Release workflow checks that the tag matches `Cargo.toml`, builds archives for Linux, macOS, and Windows, publishes them to a GitHub release with `SHA256SUMS` and build-provenance attestations, and pushes `ghcr.io/<owner>/bugraiser:X.Y.Z`.
 4. Replace the generated release notes with this file's section for the version.
-5. Publish to crates.io manually with `cargo publish` (not automated yet).
+5. Publish to crates.io from a clean checkout of the tag: `cargo publish --dry-run`, then `cargo publish` (needs `cargo login` with a crates.io token; not automated yet). Only the paths under `include` in `Cargo.toml` are uploaded.
 6. Security fixes: release the fix first, then publish the advisory (see `docs/DISCLOSURE_POLICY.md`).
 
 [Unreleased]: https://github.com/mohi2006august/Vulnerabilities-issuer/compare/v0.2.0...HEAD

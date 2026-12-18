@@ -4,11 +4,11 @@ Dates are targets, not promises. Start from the safest, highest-value pieces.
 
 ## Milestone 0: Foundations (weeks 1–2)
 - [x] Language: Rust. License: MIT OR Apache-2.0
-- [ ] Choose the final project name and register it on crates.io
+- [ ] Choose the final project name and register it on crates.io (`bugraiser` is free; `cargo publish --dry-run` passes)
 - [x] Cargo workspace, `rust-toolchain.toml`, `deny.toml`, CI (fmt, clippy, test, cargo-deny, cargo-audit), pre-commit (CI passed on GitHub)
 - [x] Issue and PR templates, CODEOWNERS, governance docs (drafted)
-- [ ] Publish `README`, `RESPONSIBLE_USE`, `DISCLOSURE_POLICY`, `SECURITY`, `CODE_OF_CONDUCT`
-- [ ] Set up a private security contact and mailing list
+- [x] Publish `README`, `RESPONSIBLE_USE`, `DISCLOSURE_POLICY`, `SECURITY`, `CODE_OF_CONDUCT`
+- [ ] Set up a private security contact and mailing list (`SECURITY.md` names GitHub private vulnerability reporting, which must be enabled in the repository settings)
 
 ## Milestone 1: MVP, open-source repos (weeks 3–8)
 - [x] CLI skeleton for finding add/list/review and local API server
@@ -35,12 +35,12 @@ Dates are targets, not promises. Start from the safest, highest-value pieces.
 ## Milestone 3: Installed software (weeks 15–18)
 - [x] `scan host`: pip, global npm, cargo, dpkg, apk, and rpm (Debian, Ubuntu, Alpine, AlmaLinux, Rocky); OSV has no winget or Homebrew data
 - [x] SBOM import (CycloneDX, SPDX JSON) and export (CycloneDX 1.5)
-- [ ] Vendor contact discovery and routing (repository, website, and package-registry routing done; CNA contacts pending)
+- [x] Vendor contact discovery and routing: repository, website, package registry, and CNA contacts (`--vendor`)
 
 ## Milestone 4: Ecosystem (weeks 19–26)
 - [ ] Plugin SDK and registry (external plugin protocol and runner done; Rust SDK crate, OS sandboxing, network proxy, and registry pending)
 - [x] GitLab, Codeberg, Bugzilla, Jira adapters
-- [ ] HackerOne / Bugcrowd integration (draft only)
+- [x] HackerOne / Bugcrowd integration (draft only): `findings report ID hackerone|bugcrowd`
 - [ ] Release automation: binaries with checksums and signed provenance done; crates.io publish is still manual
 - [x] GitHub Action and Docker image
 - [x] Fuzz targets (cargo-fuzz) for every parser of untrusted input, a stable-Rust smoke test, and a CI fuzz job
@@ -73,4 +73,4 @@ Dates are targets, not promises. Start from the safest, highest-value pieces.
 - [x] CVSS 3.x/4.0 scoring, OSV advisory lookup with EPSS and CISA KEV context
 - [x] Confidence scores, `--min-confidence` filtering, and re-verification of OSV, secret, and website findings
 - [x] Split `src/main.rs` into modules: `store`, `api`, `cli`, `config`, `authz`, `report`, and `redact`, alongside the scanner, intelligence, and disclosure modules
-- [ ] Windows CI job (the HTTP stack is verified locally on Windows but CI runs Ubuntu only)
+- [x] Windows CI job: fmt, clippy, and tests run on Ubuntu and Windows

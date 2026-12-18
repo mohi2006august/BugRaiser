@@ -13,6 +13,11 @@ pub(crate) enum ReportTemplate {
     Security,
     Bug,
     Website,
+    /// For pasting into a HackerOne program's report form.
+    #[value(name = "hackerone")]
+    HackerOne,
+    /// For pasting into a Bugcrowd program's submission form.
+    Bugcrowd,
     /// Only through `disclosure advisory`, which checks the disclosure gate.
     #[value(skip)]
     Advisory,
@@ -23,6 +28,8 @@ pub(crate) fn render_report(finding: &Finding, template: &ReportTemplate) -> Str
         ReportTemplate::Security => include_str!("../templates/private-security.md"),
         ReportTemplate::Bug => include_str!("../templates/public-bug.md"),
         ReportTemplate::Website => include_str!("../templates/website-report.md"),
+        ReportTemplate::HackerOne => include_str!("../templates/hackerone.md"),
+        ReportTemplate::Bugcrowd => include_str!("../templates/bugcrowd.md"),
         ReportTemplate::Advisory => include_str!("../templates/public-advisory.md"),
     };
     let replacements = [
@@ -390,6 +397,33 @@ mod tests {
         assert!(report.contains("Draft only. BugRaiser has not sent this report."));
         assert!(report.contains("\\# injected"));
         assert!(!report.contains("{{title}}"));
+    }
+
+    #[test]
+    fn bounty_drafts_fill_every_field_and_stay_unsent() {
+        let finding = Finding {
+            title: "Stored XSS\n# injected".to_owned(),
+            target: "app.example.com".to_owned(),
+            scanner: "manual".to_owned(),
+            severity: Some("high".to_owned()),
+            cvss_vector: Some("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N".to_owned()),
+            cvss_score: Some(6.1),
+            ..Finding::default()
+        };
+        for (template, heading) in [
+            (ReportTemplate::HackerOne, "## Steps to reproduce"),
+            (ReportTemplate::Bugcrowd, "## Walkthrough and POC"),
+        ] {
+            let report = render_report(&finding, &template);
+            assert!(report.contains("Draft only. BugRaiser has not sent this report."));
+            assert!(report.contains(heading));
+            assert!(report.contains("app\\.example\\.com") && report.contains("6.1"));
+            assert!(
+                report.contains("\\# injected"),
+                "finding text stays escaped"
+            );
+            assert!(!report.contains("{{"), "{report}");
+        }
     }
 
     #[test]

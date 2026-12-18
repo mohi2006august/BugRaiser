@@ -1,6 +1,14 @@
 //! Command-line interface: argument definitions and command handlers.
 
-use std::{env, io::IsTerminal, path::PathBuf, sync::Arc};
+use std::{
+    env,
+    io::IsTerminal,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 
@@ -57,6 +65,11 @@ pub(crate) enum Command {
     Serve,
     /// Abort every running scan that uses this database.
     Stop,
+    /// Copy the whole database to a new file, safely while other commands or the API run.
+    Backup {
+        /// Where to write the copy. The file must not exist yet.
+        path: PathBuf,
+    },
     /// API users and their roles.
     Users {
         #[command(subcommand)]
@@ -201,6 +214,10 @@ pub(crate) enum DisclosureCommand {
         /// RubyGems, Packagist, or Go, written as ECOSYSTEM:NAME.
         #[arg(long, value_name = "ECOSYSTEM:NAME", conflicts_with_all = ["repository", "gitlab_project"])]
         package: Option<String>,
+        /// The vendor's name, to find its CVE Numbering Authority (CNA) contacts in
+        /// the CVE Program's list. The list is downloaded and matched locally.
+        #[arg(long, value_name = "NAME")]
+        vendor: Option<String>,
     },
     /// Draft a public advisory once the finding is fixed, disclosed, or past its deadline.
     Advisory {
@@ -454,6 +471,53 @@ pub(crate) fn database_path(config: &AppConfig) -> Result<String, std::io::Error
     expand_home(&path)
 }
 
+/// Why `path` is a risky place for a file of unreported findings, if it is: inside
+/// a git work tree, where it could be committed, or in a folder a sync service
+/// uploads.
+pub(crate) fn exposed_location(path: &Path) -> Option<&'static str> {
+    let path = std::path::absolute(path).ok()?;
+    let mut folders = path.ancestors().skip(1);
+    // `.git` is a folder in a clone, and a file in worktrees and submodules.
+    if folders.clone().any(|folder| folder.join(".git").exists()) {
+        return Some("inside a git repository, where it could be committed");
+    }
+    folders
+        .any(|folder| {
+            folder
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    // OneDrive folders are "OneDrive" or "OneDrive - Organisation";
+                    // iCloud Drive is "iCloudDrive" on Windows, "Mobile Documents" on macOS.
+                    name.starts_with("OneDrive")
+                        || [
+                            "Dropbox",
+                            "Google Drive",
+                            "My Drive",
+                            "iCloudDrive",
+                            "Mobile Documents",
+                        ]
+                        .contains(&name)
+                })
+        })
+        .then_some(
+            "in a folder a sync service uploads (OneDrive, Dropbox, Google Drive, or iCloud)",
+        )
+}
+
+/// A warning when the database sits where it could leak, given once per process
+/// so the interactive shell does not repeat it for every command.
+pub(crate) fn database_location_warning(database: &str) -> Option<String> {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    let reason = exposed_location(Path::new(database))?;
+    (!WARNED.swap(true, Ordering::Relaxed)).then(|| {
+        format!(
+            "The database {} is {reason}. It holds unreported vulnerabilities: move it with storage.path or BUGRAISER_DATABASE (see docs/DATABASE.md).",
+            terminal_text(database)
+        )
+    })
+}
+
 /// Runs one command, from the command line or from the interactive shell.
 pub(crate) async fn execute(
     config_path: Option<PathBuf>,
@@ -468,6 +532,9 @@ pub(crate) async fn execute(
     }
     let config = load_config(config_path)?;
     let database_path = database_path(&config)?;
+    if let Some(warning) = database_location_warning(&database_path) {
+        eprintln!("warning: {warning}");
+    }
     let stop_file = PathBuf::from(format!("{database_path}.stop"));
     if let Command::Stop = command {
         scan::request_stop(&stop_file, now_unix())?;
@@ -481,6 +548,16 @@ pub(crate) async fn execute(
     resolve_finding_ids(&state, &mut command)?;
     match command {
         Command::Init { .. } | Command::Stop => {}
+        Command::Backup { path } => {
+            state.backup(&path)?;
+            if let Some(reason) = exposed_location(&path) {
+                eprintln!("warning: the backup is {reason}. Keep it somewhere private.");
+            }
+            println!(
+                "Backed up the database to {}. The copy holds unreported findings: keep it private.",
+                path.display()
+            );
+        }
         Command::Users { command } => match command {
             UserCommand::Add { name, role } => {
                 let token = state.add_user(&name, role)?;
@@ -1096,6 +1173,7 @@ pub(crate) fn run_disclosure(
             mut gitlab_project,
             site,
             package,
+            vendor,
         } => {
             let finding = state.get_finding(&id)?;
             let package_note = match package {
@@ -1132,14 +1210,23 @@ pub(crate) fn run_disclosure(
                 .as_deref()
                 .map(disclosure::gitlab_project)
                 .transpose()?;
-            if repository.is_none() && gitlab_project.is_none() && site.is_none() {
+            if repository.is_none()
+                && gitlab_project.is_none()
+                && site.is_none()
+                && vendor.is_none()
+            {
                 return Err(std::io::Error::other(
-                    "give --repository, --gitlab-project, --site, --package, or a combination",
+                    "give --repository, --gitlab-project, --site, --package, --vendor, or a combination",
                 )
                 .into());
             }
-            let (routes, notes) =
-                disclosure::discover(&finding, repository, gitlab_project, site.as_deref())?;
+            let (routes, notes) = disclosure::discover(
+                &finding,
+                repository,
+                gitlab_project,
+                site.as_deref(),
+                vendor.as_deref(),
+            )?;
             println!("Reporting channels, in disclosure-policy order:");
             for (index, route) in routes.iter().enumerate() {
                 println!(

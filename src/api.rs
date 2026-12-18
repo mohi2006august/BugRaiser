@@ -152,7 +152,13 @@ pub(crate) async fn draft_report(
         "security" => ReportTemplate::Security,
         "bug" => ReportTemplate::Bug,
         "website" => ReportTemplate::Website,
-        _ => return Err(bad_request("template must be security, bug, or website")),
+        "hackerone" => ReportTemplate::HackerOne,
+        "bugcrowd" => ReportTemplate::Bugcrowd,
+        _ => {
+            return Err(bad_request(
+                "template must be security, bug, website, hackerone, or bugcrowd",
+            ));
+        }
     };
     let report = render_report(&state.get_finding(&id)?, &template);
     Ok(([(CONTENT_TYPE, "text/markdown; charset=utf-8")], report).into_response())

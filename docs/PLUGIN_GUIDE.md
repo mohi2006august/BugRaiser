@@ -3,7 +3,7 @@
 A plugin is a program plus a manifest. BugRaiser starts it with
 `bugraiser scan plugin <manifest> <path>`, writes one JSON request to its standard input, and
 reads findings from its standard output, one JSON object per line. Write it in any language; in
-Rust, the [`bugraiser-plugin`](../crates/bugraiser-plugin) crate handles the protocol for you.
+Rust, the [`bugraiser-plugin`](https://github.com/mohi2006august/Vulnerabilities-issuer/tree/main/crates/bugraiser-plugin) crate handles the protocol for you.
 
 ## Rules every plugin must follow
 
@@ -16,7 +16,7 @@ Rust, the [`bugraiser-plugin`](../crates/bugraiser-plugin) crate handles the pro
 ## Rust plugins
 
 The `bugraiser-plugin` crate reads the request, writes each finding in the line format below as
-soon as you emit it (so findings already written are kept if the plugin fails later), drops
+soon as you emit it (so findings already written are kept if the scan later fails), drops
 findings past the request's limit, and exits with the codes in the table below. It is not on
 crates.io yet; depend on it from the repository:
 
@@ -55,8 +55,9 @@ fn main() {
 
 Build it, put the program next to a manifest with `command = ["./debug-check"]` (see below), and
 run `bugraiser scan plugin ./bugraiser-plugin.toml ./project`. Any error from the closure exits
-with code 1; return `bugraiser_plugin::MissingDependency` when a tool or file the plugin needs is
-missing, to exit with code 3.
+with code 1, and findings already emitted are kept. Return `bugraiser_plugin::MissingDependency`
+when a tool or file the plugin needs is missing, to exit with code 3: BugRaiser treats that as a
+setup error and keeps no findings, so check dependencies before emitting any.
 
 Test a plugin without BugRaiser through `run_with`, which takes the request as any reader and
 returns the exit code:

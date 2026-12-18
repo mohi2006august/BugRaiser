@@ -476,12 +476,31 @@ pub(crate) fn database_path(config: &AppConfig) -> Result<String, std::io::Error
 /// uploads.
 pub(crate) fn exposed_location(path: &Path) -> Option<&'static str> {
     let path = std::path::absolute(path).ok()?;
-    let mut folders = path.ancestors().skip(1);
+    // The folders as written, with `..` taken off by name (Unix keeps it), and the
+    // nearest existing folder with links resolved, so a link into a repository or
+    // a synced folder is caught too.
+    let mut written = PathBuf::new();
+    for component in path.parent()?.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                written.pop();
+            }
+            other => written.push(other),
+        }
+    }
+    let resolved = written
+        .ancestors()
+        .find_map(|folder| folder.canonicalize().ok());
+    let folders = || {
+        written
+            .ancestors()
+            .chain(resolved.iter().flat_map(|folder| folder.ancestors()))
+    };
     // `.git` is a folder in a clone, and a file in worktrees and submodules.
-    if folders.clone().any(|folder| folder.join(".git").exists()) {
+    if folders().any(|folder| folder.join(".git").exists()) {
         return Some("inside a git repository, where it could be committed");
     }
-    folders
+    folders()
         .any(|folder| {
             folder
                 .file_name()
@@ -541,23 +560,25 @@ pub(crate) async fn execute(
         println!("Stop requested. Scans using this database abort at their next check.");
         return Ok(());
     }
+    // Before AppState::open, which would migrate the database being backed up.
+    if let Command::Backup { path } = &command {
+        crate::store::backup(&database_path, path)?;
+        if let Some(reason) = exposed_location(path) {
+            eprintln!("warning: the backup is {reason}. Keep it somewhere private.");
+        }
+        println!(
+            "Backed up the database to {}. The copy holds unreported findings: keep it private.",
+            path.display()
+        );
+        return Ok(());
+    }
     scan::arm_stop(stop_file, now_unix());
     let responsible_use_accepted = config.safety.responsible_use_accepted.is_some();
     let mut state = AppState::open(&database_path)?;
     state.evidence_key = evidence_key()?.map(Arc::new);
     resolve_finding_ids(&state, &mut command)?;
     match command {
-        Command::Init { .. } | Command::Stop => {}
-        Command::Backup { path } => {
-            state.backup(&path)?;
-            if let Some(reason) = exposed_location(&path) {
-                eprintln!("warning: the backup is {reason}. Keep it somewhere private.");
-            }
-            println!(
-                "Backed up the database to {}. The copy holds unreported findings: keep it private.",
-                path.display()
-            );
-        }
+        Command::Init { .. } | Command::Stop | Command::Backup { .. } => {}
         Command::Users { command } => match command {
             UserCommand::Add { name, role } => {
                 let token = state.add_user(&name, role)?;
@@ -1175,6 +1196,13 @@ pub(crate) fn run_disclosure(
             package,
             vendor,
         } => {
+            // Before --package, which already makes a registry request.
+            if vendor
+                .as_deref()
+                .is_some_and(|vendor| vendor.trim().chars().count() < 3)
+            {
+                return Err(std::io::Error::other("--vendor needs at least 3 characters").into());
+            }
             let finding = state.get_finding(&id)?;
             let package_note = match package {
                 Some(package) => {

@@ -189,6 +189,64 @@ fn backup_writes_a_working_copy_and_never_overwrites() {
         before,
         "an existing file is never replaced"
     );
+    let leftovers = std::fs::read_dir(&sandbox.dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".tmp"))
+        .collect::<Vec<_>>();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[test]
+fn backup_copies_the_database_without_upgrading_it() {
+    let sandbox = Sandbox::new();
+    let old = sandbox.path("test.db");
+    // A version-0 database with a status the version-3 upgrade refuses.
+    rusqlite::Connection::open(&old)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE findings (id TEXT PRIMARY KEY, title TEXT NOT NULL, target TEXT NOT NULL, scanner TEXT NOT NULL, component TEXT, severity TEXT, status TEXT NOT NULL, created_at INTEGER NOT NULL);
+             INSERT INTO findings VALUES ('a', 'Edited by hand', 'repo', 'manual', NULL, NULL, 'pending', 1);",
+        )
+        .unwrap();
+    let copy = sandbox.path("before-upgrade.db");
+    sandbox.ok(&["backup", path_arg(&copy)]);
+    for database in [&old, &copy] {
+        let connection = rusqlite::Connection::open(database).unwrap();
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        let status: String = connection
+            .query_row("SELECT status FROM findings", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!((version, status.as_str()), (0, "pending"), "{database:?}");
+    }
+    // With no database yet, nothing is created just to back it up.
+    let empty = Sandbox::new();
+    assert!(
+        empty
+            .fails(&["backup", "x.db"])
+            .contains("there is no database")
+    );
+    assert!(!empty.path("test.db").exists() && !empty.path("x.db").exists());
+}
+
+/// SQLite reads `file:...` and `:memory:` as special names; a backup must still
+/// land in the file that was named. Neither name is a valid file name on Windows.
+#[cfg(unix)]
+#[test]
+fn backup_names_that_look_special_to_sqlite_are_plain_files() {
+    let sandbox = Sandbox::new();
+    sandbox.add("Named issue", "vulnerability");
+    for name in ["file:copy.db", ":memory:"] {
+        sandbox.ok(&["backup", name]);
+        let written = std::fs::read(sandbox.path(name)).unwrap();
+        assert!(
+            written.starts_with(b"SQLite format 3"),
+            "{name} holds the copy"
+        );
+    }
+    assert!(!sandbox.path("copy.db").exists());
 }
 
 #[test]
@@ -211,6 +269,9 @@ fn warns_when_the_database_or_a_backup_could_leak() {
     assert!(stderr_with_database(&in_repository, &list).contains("inside a git repository"));
     let synced = sandbox.path("OneDrive - Contoso/bugraiser.db");
     assert!(stderr_with_database(&synced, &list).contains("sync service"));
+    // `..` leaves the repository by name, so this one is outside it.
+    let beside = sandbox.path("project/../beside.db");
+    assert!(!stderr_with_database(&beside, &list).contains("warning"));
     let backup = sandbox.path("project/backup.db");
     let stderr = stderr_with_database(&sandbox.path("private.db"), &["backup", path_arg(&backup)]);
     assert!(
@@ -378,8 +439,38 @@ fn website_scans_need_init_and_an_authorization_covering_the_target() {
 fn vendor_routing_refuses_vague_names_before_any_request() {
     let sandbox = Sandbox::new();
     let id = sandbox.add("Vendor issue", "vulnerability");
-    let error = sandbox.fails(&["disclosure", "route", &id, "--vendor", "ab"]);
-    assert!(error.contains("at least 3 characters"), "{error}");
+    for extra in [&[][..], &["--package", "npm:left-pad"]] {
+        let mut args = vec!["disclosure", "route", &id, "--vendor", "ab"];
+        args.extend(extra);
+        let error = sandbox.fails(&args);
+        assert!(error.contains("at least 3 characters"), "{error}");
+    }
+}
+
+/// A link into a repository or a synced folder warns like the folder itself.
+#[cfg(unix)]
+#[test]
+fn location_warnings_follow_symbolic_links() {
+    let sandbox = Sandbox::new();
+    std::fs::create_dir_all(sandbox.path("project/.git")).unwrap();
+    std::fs::create_dir_all(sandbox.path("project/data")).unwrap();
+    std::fs::create_dir_all(sandbox.path("Dropbox/data")).unwrap();
+    std::os::unix::fs::symlink(sandbox.path("project/data"), sandbox.path("to-project")).unwrap();
+    std::os::unix::fs::symlink(sandbox.path("Dropbox/data"), sandbox.path("to-dropbox")).unwrap();
+    for (link, warning) in [
+        ("to-project/x.db", "inside a git repository"),
+        ("to-dropbox/x.db", "sync service"),
+    ] {
+        let database = sandbox.path(link);
+        let output = sandbox.run_with(
+            &["findings", "list"],
+            &[("BUGRAISER_DATABASE", path_arg(&database))],
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(warning),
+            "{link}"
+        );
+    }
 }
 
 #[test]

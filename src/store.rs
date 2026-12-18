@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use clap::ValueEnum;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -341,6 +341,64 @@ pub(crate) fn migrate_to_v1(connection: &mut Connection) -> rusqlite::Result<()>
     transaction.commit()
 }
 
+/// Writes a consistent copy of the database at `source` to a new file at
+/// `destination`, safe while other commands or the API write. The source is opened
+/// read-only and never migrated, so a backup taken first thing after installing a
+/// new version keeps the old schema, even one a migration would refuse. Like
+/// exports, the copy is owner-only on Unix and never replaces an existing file.
+pub(crate) fn backup(
+    source: &str,
+    destination: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if !std::path::Path::new(source).exists() {
+        return Err(format!("there is no database at {source} to back up").into());
+    }
+    let connection = Connection::open_with_flags(
+        source,
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+            | OpenFlags::SQLITE_OPEN_URI
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    connection.busy_timeout(std::time::Duration::from_secs(5))?;
+    // SQLite reads `file:...` and `:memory:` as special names; an absolute path never is.
+    let destination = std::path::absolute(destination)?;
+    let name = destination
+        .file_name()
+        .ok_or("the backup path must name a file")?
+        .to_string_lossy();
+    // The copy goes to a unique file beside the destination and is then linked into
+    // place, which fails if the destination exists by then. Nothing is replaced, and
+    // a failed copy leaves no partial file behind.
+    let temporary = destination.with_file_name(format!(".{name}.{}.tmp", Uuid::new_v4()));
+    let target = temporary
+        .to_str()
+        .ok_or("the backup path must be valid Unicode")?;
+    crate::write_new_file(&temporary, b"")?;
+    // VACUUM INTO reads in one transaction and accepts an existing empty file.
+    let result = connection
+        .execute("VACUUM INTO ?1", [target])
+        .map_err(Into::into)
+        .and_then(|_| link_into_place(&temporary, &destination).map_err(Into::into));
+    let _ = std::fs::remove_file(&temporary);
+    result
+}
+
+/// Moves a finished file to `destination` unless something is already there.
+fn link_into_place(
+    temporary: &std::path::Path,
+    destination: &std::path::Path,
+) -> std::io::Result<()> {
+    match std::fs::hard_link(temporary, destination) {
+        // Some filesystems (FAT, exFAT, some network shares) have no hard links.
+        Err(error)
+            if error.kind() != std::io::ErrorKind::AlreadyExists && !destination.exists() =>
+        {
+            std::fs::rename(temporary, destination)
+        }
+        result => result,
+    }
+}
+
 /// Redacts, validates, scores, and fingerprints one finding before storage.
 /// Validation runs after redaction so stored fields never exceed their limits.
 pub(crate) fn prepare_finding(input: NewFinding, created_at: i64) -> Result<Finding, ApiError> {
@@ -471,24 +529,6 @@ impl AppState {
             evidence_key: None,
             rate_limits: Arc::default(),
         })
-    }
-
-    /// Writes a consistent copy of the whole database to a new file at `path`, safe
-    /// while other commands or the API write. Like exports, the copy is owner-only
-    /// on Unix and never replaces an existing file.
-    pub(crate) fn backup(&self, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-        let target = path
-            .to_str()
-            .ok_or("the backup path must be valid Unicode")?;
-        let connection = self.connection()?;
-        crate::write_new_file(path, b"")?;
-        // VACUUM INTO reads in one transaction and accepts an existing empty file.
-        connection
-            .execute("VACUUM INTO ?1", [target])
-            .inspect_err(|_| {
-                let _ = std::fs::remove_file(path);
-            })?;
-        Ok(())
     }
 
     pub(crate) fn connection(&self) -> Result<std::sync::MutexGuard<'_, Connection>, ApiError> {

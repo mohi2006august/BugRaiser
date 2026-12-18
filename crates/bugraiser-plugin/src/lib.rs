@@ -125,7 +125,9 @@ pub struct Location {
 }
 
 /// Where findings go: standard output, one JSON object per line, written as they
-/// are found so the ones already written are kept if the plugin fails later.
+/// are found so the ones already written are kept if the scan later fails with an
+/// ordinary error (exit code 1). BugRaiser treats [`MissingDependency`] (exit code
+/// 3) as a setup error and keeps no findings, so check dependencies before emitting.
 pub struct Output<'a> {
     writer: &'a mut dyn Write,
     remaining: usize,

@@ -1,6 +1,6 @@
 [book]
 title = "BugRaiser"
-description = "Find, verify, and responsibly report vulnerabilities, with human review before anything is sent"
+description = "Find, verify, and responsibly report vulnerabilities, with human review before any report is sent"
 language = "en"
 src = "docs"
 

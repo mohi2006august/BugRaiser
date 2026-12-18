@@ -153,14 +153,14 @@ I did not access, modify, or retain any user data. I'm happy to retest after a f
 
 ## D. Bug bounty platform drafts
 
-`findings report <ID> hackerone` and `findings report <ID> bugcrowd` write drafts laid
+`findings report <ID> hackerone --output FILE` and `findings report <ID> bugcrowd --output FILE` write drafts laid
 out like those platforms' report forms, to paste in by hand when a program on the
 platform covers the target. BugRaiser never submits to either platform.
 
-- **HackerOne** ([templates/hackerone.md](../templates/hackerone.md)): title, asset,
+- **HackerOne** ([templates/hackerone.md](https://github.com/mohi2006august/Vulnerabilities-issuer/blob/main/templates/hackerone.md)): title, asset,
   severity with the CVSS vector, then summary, steps to reproduce, expected and actual
   behavior, impact, supporting material, and an optional remediation.
-- **Bugcrowd** ([templates/bugcrowd.md](../templates/bugcrowd.md)): summary title,
+- **Bugcrowd** ([templates/bugcrowd.md](https://github.com/mohi2006august/Vulnerabilities-issuer/blob/main/templates/bugcrowd.md)): summary title,
   target, a prompt to pick the Vulnerability Rating Taxonomy (VRT) category, location,
   then the form's Overview, Walkthrough and POC, Vulnerability evidence, and
   Demonstrated impact sections.

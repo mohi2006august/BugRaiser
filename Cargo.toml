@@ -3,7 +3,7 @@ name = "bugraiser"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Find, verify, and responsibly report vulnerabilities, with human review before anything is sent"
+description = "Find, verify, and responsibly report vulnerabilities, with human review before any report is sent"
 # Only what building and using the crate needs; keeps CI files and any local
 # notes in the checkout out of the published package.
 include = [

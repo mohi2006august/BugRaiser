@@ -196,6 +196,10 @@ every screen reads the same way.
   deleted; only evidence can be purged.
 - **Bounded input:** imports take at most 5,000 findings and 8 MiB, and exports at
   most 50,000 findings.
+- **Known values:** `CHECK` constraints (`known_status`, `known_kind`) reject a
+  status or kind BugRaiser does not know, even from a hand-written `INSERT` or
+  `UPDATE`. Severity stays free text, because scanners and imports use more values
+  than critical, high, medium, and low.
 - **Concurrency:** foreign keys are on, and writers wait up to 5 seconds for each
   other (CLI and API on the same file) instead of failing.
 
@@ -209,9 +213,11 @@ The schema version is SQLite's `PRAGMA user_version`. Each migration runs in one
 | 0 | `findings`, `audit_log`, `evidence` |
 | 1 | Finding kind, details, references, CVSS, confidence, and fingerprint; the hash chain, backfilled for existing entries |
 | 2 | `api_users`, and the actor of each audit entry |
+| 3 | `CHECK` constraints on finding status and kind, by rebuilding `findings` with every row and ID unchanged. A row holding an unknown value stops the upgrade and leaves the file at version 2 |
 
-New migrations add columns or tables, backfill deterministically, bump
-`user_version` in the same transaction, and never rewrite audit entries.
+New migrations add columns or tables (or rebuild a table when SQLite offers no other
+way, as version 3 does), backfill deterministically, bump `user_version` in the same
+transaction, and never rewrite audit entries.
 Opening a database with an older BugRaiser than the one that last migrated it is not
 supported.
 
@@ -253,6 +259,6 @@ chain, and `audit verify` will not show it.
 | Gap | Risk | Planned direction |
 |---|---|---|
 | `./bugraiser.db` fallback | Databases scattered across folders | A warning covers repositories and synced folders; other places are not checked |
-| Status, severity, and kind are checked in code, not by the schema | A hand-edited row can hold an unknown value | `CHECK` constraints in a future migration (needs a table rebuild) |
+| Severity is free text | Filters and sorting by severity miss unusual values | Normalise known aliases on import if it matters in practice |
 | Windows file permissions are inherited | A database placed in a shared folder is readable by others | Document the home-folder location; tighten the ACL if needed |
 | Rollback journal, not WAL | The CLI waits while the API writes, and the reverse | WAL mode if concurrent use grows |

@@ -16,6 +16,7 @@ All notable changes are documented here. The format follows
 - A warning when the database is inside a git repository, where it could be committed, or in a folder that OneDrive, Dropbox, Google Drive, or iCloud Drive uploads; `backup` warns the same way about its destination.
 
 ### Changed
+- Database schema version 3: `CHECK` constraints reject an unknown finding status or kind, even from a hand-written query. The upgrade rebuilds the `findings` table in one transaction when a database is first opened, keeping every row and ID; if a hand-edited row holds an unknown value, the upgrade stops and the file stays at version 2. `bugraiser backup` before upgrading keeps a copy.
 - Terminal output escapes only control characters and invisible or direction-changing Unicode formatting (such as U+202E and zero-width spaces), so text cannot drive the terminal or disguise itself. Quotes, backslashes, and non-ASCII letters now print as they are instead of as escapes such as `\'` and `\u{e9}`.
 
 ## [0.2.0] - 2026-12-13

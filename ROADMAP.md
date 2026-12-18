@@ -38,7 +38,7 @@ Dates are targets, not promises. Start from the safest, highest-value pieces.
 - [x] Vendor contact discovery and routing: repository, website, package registry, and CNA contacts (`--vendor`)
 
 ## Milestone 4: Ecosystem (weeks 19–26)
-- [ ] Plugin SDK and registry (external plugin protocol and runner done; Rust SDK crate, OS sandboxing, network proxy, and registry pending)
+- [ ] Plugin SDK and registry (external plugin protocol, runner, and the `bugraiser-plugin` Rust SDK crate done; OS sandboxing, network proxy, and registry pending)
 - [x] GitLab, Codeberg, Bugzilla, Jira adapters
 - [x] HackerOne / Bugcrowd integration (draft only): `findings report ID hackerone|bugcrowd`
 - [ ] Release automation: binaries with checksums and signed provenance done; crates.io publish is still manual

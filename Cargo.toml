@@ -21,7 +21,7 @@ keywords = ["security", "vulnerability", "reporting", "cli"]
 categories = ["command-line-utilities", "development-tools"]
 
 [workspace]
-members = ["."]
+members = [".", "crates/bugraiser-plugin"]
 resolver = "3"
 
 [dependencies]
